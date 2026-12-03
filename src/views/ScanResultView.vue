@@ -1,0 +1,336 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useI18n } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
+import { createFoodLog, getFoodScan, getGoals, num, publicUrl } from '@/services/data'
+import { showError, showSuccess } from '@/lib/toast'
+import { toLocalInputValue } from '@/lib/datetime'
+import AppIcon from '@/components/AppIcon.vue'
+import MacroBar from '@/components/MacroBar.vue'
+
+const props = defineProps({ id: { type: [String, Number], required: true } })
+
+const { t, lang } = useI18n()
+const auth = useAuthStore()
+const router = useRouter()
+
+const loading = ref(true)
+const scan = ref(null)
+const foods = ref([])
+const goals = ref(null)
+const mealType = ref('lunch')
+const loggedAt = ref(toLocalInputValue(new Date()))
+const saving = ref(false)
+
+const mealOptions = ['breakfast', 'lunch', 'dinner', 'snack']
+
+const COLORS = { protein: '#36A879', carbs: '#0A2A4D', fat: '#F5A623', fiber: '#2F80ED' }
+
+const imageUrl = computed(() => (scan.value?.image_path ? publicUrl(scan.value.image_path) : ''))
+const primaryFood = computed(() => foods.value[0] || null)
+
+const totals = computed(() => {
+  const acc = { calories: 0, protein: 0, carbohydrates: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0 }
+  for (const f of foods.value) {
+    for (const k of Object.keys(acc)) acc[k] += num(f[k])
+  }
+  return acc
+})
+
+const insights = computed(() => {
+  const list = []
+  if (totals.value.protein >= 20) list.push(lang.value === 'en' ? 'High protein content supports muscle recovery and satiety.' : 'Kandungan protein cukup tinggi, baik untuk rasa kenyang dan pemeliharaan otot.')
+  if (totals.value.fiber >= 5) list.push(lang.value === 'en' ? 'Good source of dietary fiber for digestive health.' : 'Sumber serat yang baik untuk membantu kesehatan pencernaan.')
+  if (totals.value.sugar > 20) list.push(lang.value === 'en' ? 'Relatively high sugar — balance with water or low-sugar meals later.' : 'Kandungan gula cukup tinggi — imbangi dengan air putih atau menu rendah gula berikutnya.')
+  if (totals.value.sodium > 900) list.push(lang.value === 'en' ? 'Elevated sodium estimate — consider drinking extra water.' : 'Estimasi natrium agak tinggi — disarankan menambah asupan air minum.')
+  if (list.length === 0) list.push(lang.value === 'en' ? 'Balanced meal estimate relative to your daily calorie target.' : 'Estimasi komposisi nutrisi cukup seimbang terhadap target harian Anda.')
+  return list
+})
+
+function removeFood(index) {
+  foods.value.splice(index, 1)
+}
+
+function addFood() {
+  foods.value.push({
+    name: language('Additional Food', 'Makanan Tambahan'),
+    portion: 100,
+    portion_unit: 'gram',
+    calories: 150,
+    protein: 5,
+    carbohydrates: 20,
+    fat: 5,
+    fiber: 2,
+    sugar: 2,
+    sodium: 100,
+    description: '',
+    confidence: null,
+  })
+}
+
+function language(en, id) {
+  return lang.value === 'en' ? en : id
+}
+
+async function load() {
+  if (!auth.user) return
+  loading.value = true
+  try {
+    const [row, g] = await Promise.all([getFoodScan(props.id, auth.user.id), getGoals(auth.user.id)])
+    if (!row || !row.parsed_result?.foods?.length) {
+      router.replace({ name: 'scan' })
+      return
+    }
+    scan.value = row
+    foods.value = row.parsed_result.foods.map((f) => ({ ...f }))
+    goals.value = g
+  } catch (err) {
+    showError(err.message)
+    router.replace({ name: 'scan' })
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save() {
+  if (!auth.user || foods.value.length === 0) {
+    showError(t('no_result'))
+    return
+  }
+  saving.value = true
+  try {
+    const loggedIso = loggedAt.value ? new Date(loggedAt.value).toISOString() : new Date().toISOString()
+    for (const f of foods.value) {
+      await createFoodLog(auth.user.id, {
+        food_scan_id: scan.value.id,
+        meal_type: mealType.value,
+        food_name: f.name,
+        portion: f.portion,
+        portion_unit: f.portion_unit || 'gram',
+        calories: num(f.calories),
+        protein: num(f.protein),
+        carbohydrates: num(f.carbohydrates),
+        fat: num(f.fat),
+        fiber: num(f.fiber),
+        sugar: num(f.sugar),
+        sodium: num(f.sodium),
+        description: f.description || null,
+        confidence: f.confidence ?? null,
+        image_path: scan.value.image_path || null,
+        is_ai_estimate: true,
+        logged_at: loggedIso,
+      })
+    }
+    showSuccess(t('save_success'))
+    router.push({ name: 'diary' })
+  } catch (err) {
+    showError(err.message)
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-if="loading" class="page">
+    <div class="skeleton" style="height: 200px" />
+  </div>
+
+  <div v-else class="page">
+    <div class="page-header">
+      <div class="inline">
+        <button type="button" class="btn btn-soft btn-sm" @click="router.push({ name: 'scan' })">
+          <AppIcon name="back" :size="15" />
+        </button>
+        <h1>{{ t('scan_result_title') }}</h1>
+      </div>
+      <div class="inline">
+        <span class="badge badge-accent">{{ t('ai_estimate_badge') }}</span>
+        <span v-if="scan?.is_mock" class="badge badge-warn">{{ t('mock_mode_badge') }}</span>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="align-items: start">
+      <section class="card">
+        <img v-if="imageUrl" :src="imageUrl" alt="food" style="width: 100%; max-height: 260px; object-fit: cover" />
+        <div v-else style="height: 200px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted)">
+          <AppIcon name="utensils" :size="40" />
+        </div>
+        <div class="card-body">
+          <h2>{{ primaryFood?.name }}</h2>
+          <p class="page-sub" style="margin-bottom: 16px">
+            {{ primaryFood?.portion }} {{ primaryFood?.portion_unit }}
+            <template v-if="primaryFood?.confidence"> · Confidence {{ Math.round(num(primaryFood.confidence) * 100) }}%</template>
+            <template v-if="auth.isAdmin && scan?.model_used"> · {{ scan.model_used }}</template>
+          </p>
+
+          <div class="calorie-pill">
+            <span class="text-xs strong muted" style="text-transform: uppercase">{{ t('calories') }}</span>
+            <div class="calorie-big">{{ Math.round(totals.calories) }} <small>kcal</small></div>
+          </div>
+
+          <div class="divider" />
+
+          <div class="stack">
+            <MacroBar :label="t('protein')" :value="Math.round(totals.protein)" :target="num(goals?.daily_protein)" :color="COLORS.protein" />
+            <MacroBar :label="t('carbohydrates')" :value="Math.round(totals.carbohydrates)" :target="num(goals?.daily_carbs)" :color="COLORS.carbs" />
+            <MacroBar :label="t('fat')" :value="Math.round(totals.fat)" :target="num(goals?.daily_fat)" :color="COLORS.fat" />
+            <MacroBar :label="t('fiber')" :value="Math.round(totals.fiber)" :target="25" :color="COLORS.fiber" />
+          </div>
+        </div>
+      </section>
+
+      <section class="stack">
+        <div class="card">
+          <div class="card-header"><span class="card-title">{{ t('nutrition_facts') }}</span></div>
+          <div class="card-body stack-sm text-sm">
+            <div class="spread"><span>{{ t('sugar') }}</span><strong>{{ Math.round(totals.sugar) }} g</strong></div>
+            <div class="spread"><span>{{ t('sodium') }}</span><strong>{{ Math.round(totals.sodium) }} mg</strong></div>
+            <div class="spread"><span>% {{ t('calorie_target') }}</span><strong>{{ num(goals?.daily_calories) > 0 ? Math.round((totals.calories / num(goals.daily_calories)) * 100) : 0 }}%</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="card-title">{{ t('health_insights') }}</span></div>
+          <div class="card-body">
+            <p v-if="primaryFood?.description" class="text-sm">{{ primaryFood.description }}</p>
+            <ul class="insights">
+              <li v-for="(item, i) in insights" :key="i">{{ item }}</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">{{ t('adjust_portions') }}</span>
+        <button type="button" class="btn btn-soft btn-sm" @click="addFood">
+          <AppIcon name="plus" :size="14" /> {{ t('add_item') }}
+        </button>
+      </div>
+      <div class="card-body stack">
+        <div v-for="(f, idx) in foods" :key="idx" class="food-edit-card">
+          <div class="spread" style="margin-bottom: 10px">
+            <strong>
+              Item #{{ idx + 1 }}
+              <span v-if="f.confidence" class="badge badge-accent" style="margin-left: 4px">Confidence {{ Math.round(num(f.confidence) * 100) }}%</span>
+            </strong>
+            <button type="button" class="btn btn-danger btn-sm" @click="removeFood(idx)">{{ t('delete') }}</button>
+          </div>
+          <div class="form-row">
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('food_name') }}</label>
+              <input v-model="f.name" class="input" />
+            </div>
+            <div class="form-row" style="gap: 10px">
+              <div class="field" style="margin: 0">
+                <label class="field-label">{{ t('portion') }}</label>
+                <input v-model.number="f.portion" type="number" min="1" class="input" />
+              </div>
+              <div class="field" style="margin: 0">
+                <label class="field-label">{{ t('portion_unit') }}</label>
+                <input v-model="f.portion_unit" class="input" />
+              </div>
+            </div>
+          </div>
+          <div class="macro-inputs">
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('calories') }}</label>
+              <input v-model.number="f.calories" type="number" step="0.1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('protein') }}</label>
+              <input v-model.number="f.protein" type="number" step="0.1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('carbohydrates') }}</label>
+              <input v-model.number="f.carbohydrates" type="number" step="0.1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('fat') }}</label>
+              <input v-model.number="f.fat" type="number" step="0.1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('fiber') }}</label>
+              <input v-model.number="f.fiber" type="number" step="0.1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('sodium') }}</label>
+              <input v-model.number="f.sodium" type="number" step="1" min="0" class="input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field" style="margin: 0">
+            <label class="field-label">{{ t('meal_time') }}</label>
+            <select v-model="mealType" class="select">
+              <option v-for="m in mealOptions" :key="m" :value="m">{{ t(`meal_${m}`) }}</option>
+            </select>
+          </div>
+          <div class="field" style="margin: 0">
+            <label class="field-label">{{ t('date_time') }}</label>
+            <input v-model="loggedAt" type="datetime-local" class="input" />
+          </div>
+        </div>
+
+        <div class="inline">
+          <button type="button" class="btn btn-primary" style="flex: 2; min-width: 220px" :disabled="saving" @click="save">
+            <AppIcon name="check" :size="16" />
+            {{ saving ? t('loading') : t('scan_save_to_diary') }}
+          </button>
+          <button type="button" class="btn btn-secondary" style="flex: 1" @click="router.push({ name: 'scan' })">
+            {{ t('scan_another_food') }}
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.calorie-pill {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  text-align: center;
+}
+.calorie-big {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1.1;
+}
+.calorie-big small {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.insights {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.food-edit-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  background: var(--surface-2);
+}
+.macro-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .macro-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

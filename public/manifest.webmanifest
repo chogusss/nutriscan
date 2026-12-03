@@ -1,0 +1,25 @@
+{
+  "name": "NutriScan AI — Smart Nutrition Dashboard",
+  "short_name": "NutriScan AI",
+  "description": "AI-powered food recognition, calorie & nutrition diary, and hydration tracker.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ECEEF1",
+  "theme_color": "#0A2A4D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
