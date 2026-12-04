@@ -219,8 +219,8 @@ onMounted(load)
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--green-light);
+  color: var(--green);
   display: grid;
   place-items: center;
   flex-shrink: 0;

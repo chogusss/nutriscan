@@ -225,14 +225,16 @@ onUnmounted(() => {
     <nav class="bottom-nav">
       <div class="bottom-nav-inner">
         <template v-for="item in bottomItems" :key="item.key">
-          <RouterLink v-if="item.fab" :to="item.to" class="nav-fab-slot" :aria-label="item.label">
+          <RouterLink v-if="item.fab" :to="item.to" class="nav-fab-slot" :class="{ active: isActive(item.key) }" :aria-label="item.label">
             <span class="nav-fab">
-              <AppIcon name="scan" :size="26" />
+              <span class="nav-fab-btn">
+                <AppIcon name="scan" :size="24" />
+              </span>
               <span class="nav-fab-label">{{ item.label }}</span>
             </span>
           </RouterLink>
           <RouterLink v-else :to="item.to" :class="{ active: isActive(item.key) }">
-            <AppIcon :name="item.icon" :size="21" />
+            <AppIcon :name="item.icon" :size="20" />
             <span>{{ item.label }}</span>
           </RouterLink>
         </template>

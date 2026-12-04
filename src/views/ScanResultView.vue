@@ -357,104 +357,123 @@ onMounted(load)
   border-radius: var(--radius) var(--radius) 0 0;
   overflow: hidden;
 }
+
 .result-photo {
   width: 100%;
-  max-height: 300px;
+  max-height: 280px;
   object-fit: cover;
   display: block;
 }
+
 .result-photo-empty {
-  height: 220px;
+  height: 200px;
   display: grid;
   place-items: center;
   background: var(--surface-2);
   color: var(--muted);
 }
+
 .calorie-pill {
-  background: var(--surface-2);
+  background: var(--green-light);
+  border: 1px solid var(--green-muted);
   border-radius: var(--radius);
   padding: 14px 16px;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: 14px 0;
 }
+
 .calorie-big {
-  font-size: 2.1rem;
+  font-size: 2.2rem;
   font-weight: 800;
-  color: var(--primary);
+  color: var(--green);
   line-height: 1.1;
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
+
 .calorie-big small {
   font-size: 0.9rem;
   font-weight: 700;
 }
+
 .breakdown {
   display: flex;
   align-items: center;
   gap: 20px;
   color: var(--text);
 }
+
 .donut-legend {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+
 .legend-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
+
 .legend-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   flex: none;
 }
+
 .legend-name {
-  color: var(--muted);
+  color: var(--text-soft);
 }
+
 .legend-val {
   margin-left: auto;
+  font-weight: 700;
 }
+
 .insight-box {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
   border-radius: var(--radius);
-  background: var(--mint);
-  border: 1px solid var(--border);
+  background: var(--green-light);
+  border: 1px solid var(--green-muted);
   margin-bottom: 12px;
 }
-.insight-box svg {
-  flex: none;
-}
+
 .insights {
   margin: 0;
   padding-left: 18px;
-  font-size: 0.85rem;
-  color: var(--muted);
-  line-height: 1.6;
+  font-size: 0.84rem;
+  color: var(--text-soft);
+  line-height: 1.65;
 }
+
 .food-edit-card {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
   background: var(--surface-2);
 }
+
 .macro-inputs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
 }
+
 @media (max-width: 560px) {
   .macro-inputs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
   .breakdown {
     flex-direction: column;
   }

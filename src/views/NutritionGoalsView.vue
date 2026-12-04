@@ -240,39 +240,47 @@ onMounted(load)
 .goal-card .ring-card {
   gap: 10px;
 }
+
 .goal-meta {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+
 .goal-label {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--text);
 }
+
 .goal-value {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 800;
   color: var(--text);
 }
+
 .goal-value .muted {
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
+
 .goal-percent {
   font-size: 1.05rem;
   font-weight: 800;
-  color: var(--primary);
+  color: var(--green);
 }
+
 .water-goal {
-  margin-top: 22px;
+  margin-top: 20px;
 }
+
 .nutri-icon.water {
-  background: #e0f0ef;
-  color: #3f8a8a;
+  background: #e8f4fd;
+  color: #3a8fc4;
 }
+
 :global([data-theme='dark']) .nutri-icon.water {
-  background: #1f3333;
-  color: #7fc4c4;
+  background: #1a2a3a;
+  color: #6ab4e0;
 }
 </style>

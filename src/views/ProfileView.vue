@@ -240,7 +240,8 @@ onMounted(load)
 
 <style scoped>
 .tdee-box {
-  background: var(--surface-2);
+  background: var(--green-light);
+  border: 1px solid var(--green-muted);
   border-radius: var(--radius);
   padding: 14px 16px;
   margin-bottom: 16px;

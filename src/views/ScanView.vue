@@ -195,10 +195,10 @@ onBeforeUnmount(() => {
 
     <div class="segmented">
       <button type="button" :class="{ active: tab === 'photo' }" @click="setTab('photo')">
-        <AppIcon name="camera" :size="15" /> {{ t('scan_photo_tab') }}
+        <AppIcon name="camera" :size="14" /> {{ t('scan_photo_tab') }}
       </button>
       <button type="button" :class="{ active: tab === 'text' }" @click="setTab('text')">
-        <AppIcon name="edit" :size="15" /> {{ t('scan_text_tab') }}
+        <AppIcon name="edit" :size="14" /> {{ t('scan_text_tab') }}
       </button>
     </div>
 
@@ -206,14 +206,14 @@ onBeforeUnmount(() => {
       <section class="card">
         <div class="card-body">
           <!-- Analyzing ---------------------------------------------------- -->
-          <div v-if="analyzing" class="analyzing">
-            <Mascot mood="cheer" :size="130" />
-            <h3 style="margin: 6px 0 0">{{ t('analyzing_meal') }}</h3>
+          <div v-if="analyzing" class="analyzing scan-analyzing-pulse">
+            <Mascot mood="cheer" :size="120" />
+            <h3 style="margin: 10px 0 4px; color: var(--forest)">{{ t('analyzing_meal') }}</h3>
             <p class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</p>
-            <div class="stack-sm" style="width: 100%; max-width: 260px; margin-top: 8px">
-              <div class="skeleton" style="height: 12px; width: 100%" />
-              <div class="skeleton" style="height: 12px; width: 80%" />
-              <div class="skeleton" style="height: 12px; width: 60%" />
+            <div class="stack-sm" style="width: 100%; max-width: 240px; margin-top: 14px">
+              <div class="skeleton" style="height: 10px; width: 100%; border-radius: 20px" />
+              <div class="skeleton" style="height: 10px; width: 75%; border-radius: 20px" />
+              <div class="skeleton" style="height: 10px; width: 55%; border-radius: 20px" />
             </div>
           </div>
 
@@ -222,7 +222,9 @@ onBeforeUnmount(() => {
             <!-- Live camera -->
             <div v-if="cameraActive">
               <div class="scan-stage-label">
-                <span class="badge badge-accent"><AppIcon name="camera" :size="12" /> {{ t('scan_camera_preview') }}</span>
+                <span class="badge badge-accent">
+                  <AppIcon name="camera" :size="12" /> {{ t('scan_camera_preview') }}
+                </span>
               </div>
               <div class="camera-frame">
                 <video ref="videoEl" playsinline muted autoplay />
@@ -230,13 +232,13 @@ onBeforeUnmount(() => {
               </div>
               <div class="scan-actions">
                 <button type="button" class="btn btn-primary" @click="capturePhoto">
-                  <AppIcon name="camera" :size="16" /> {{ t('capture') }}
+                  <AppIcon name="camera" :size="15" /> {{ t('capture') }}
                 </button>
                 <button type="button" class="btn btn-secondary" @click="stopCamera">{{ t('retake') }}</button>
               </div>
             </div>
 
-            <!-- Preview of captured / uploaded image -->
+            <!-- Preview image -->
             <div v-else-if="previewUrl">
               <div class="camera-frame">
                 <img :src="previewUrl" alt="preview" class="scan-preview" />
@@ -244,15 +246,15 @@ onBeforeUnmount(() => {
               </div>
               <div class="scan-actions">
                 <button type="button" class="btn btn-secondary" @click="retake">
-                  <AppIcon name="refresh" :size="15" /> {{ t('retake') }}
+                  <AppIcon name="refresh" :size="14" /> {{ t('retake') }}
                 </button>
                 <button type="button" class="btn btn-soft" @click="fileInput?.click()">
-                  <AppIcon name="upload" :size="15" /> {{ t('upload_image') }}
+                  <AppIcon name="upload" :size="14" /> {{ t('upload_image') }}
                 </button>
               </div>
             </div>
 
-            <!-- Empty state: dropzone -->
+            <!-- Drop zone -->
             <div v-else>
               <div
                 class="dropzone"
@@ -262,17 +264,22 @@ onBeforeUnmount(() => {
                 @dragleave.prevent="dragOver = false"
                 @drop.prevent="onDrop"
               >
-                <Mascot mood="happy" :size="110" />
-                <p style="margin: 6px 0 0; font-weight: 700; color: var(--text)">{{ t('scan_dropzone') }}</p>
-                <div class="scan-actions" style="justify-content: center; margin-top: 14px">
+                <Mascot mood="happy" :size="100" />
+                <p style="margin: 8px 0 0; font-weight: 700; color: var(--text); font-size: 0.95rem">
+                  {{ t('scan_dropzone') }}
+                </p>
+                <p class="text-sm muted" style="margin: 4px 0 12px">
+                  Drag & drop or click to browse
+                </p>
+                <div class="scan-actions" style="justify-content: center">
                   <button type="button" class="btn btn-primary btn-sm" @click.stop="startCamera">
-                    <AppIcon name="camera" :size="15" /> {{ t('start_camera') }}
+                    <AppIcon name="camera" :size="14" /> {{ t('start_camera') }}
                   </button>
                   <button type="button" class="btn btn-secondary btn-sm" @click.stop="fileInput?.click()">
-                    <AppIcon name="upload" :size="15" /> {{ t('scan_upload') }}
+                    <AppIcon name="upload" :size="14" /> {{ t('scan_upload') }}
                   </button>
                   <button type="button" class="btn btn-soft btn-sm" @click.stop="cameraInput?.click()">
-                    <AppIcon name="camera" :size="15" /> {{ t('scan_camera') }}
+                    <AppIcon name="camera" :size="14" /> {{ t('scan_camera') }}
                   </button>
                 </div>
                 <p v-if="cameraError" class="scan-error">{{ cameraError }}</p>
@@ -281,7 +288,13 @@ onBeforeUnmount(() => {
 
             <div class="field" style="margin-top: 16px; margin-bottom: 0">
               <label class="field-label" for="note">{{ t('scan_note_label') }}</label>
-              <textarea id="note" v-model="note" class="textarea" :placeholder="t('scan_note_placeholder')" />
+              <textarea
+                id="note"
+                v-model="note"
+                class="textarea"
+                :placeholder="t('scan_note_placeholder')"
+                style="min-height: 76px"
+              />
             </div>
           </template>
 
@@ -306,25 +319,42 @@ onBeforeUnmount(() => {
 
       <section class="card">
         <div class="card-body stack">
+          <!-- Mascot tip -->
           <div class="ai-tip">
-            <Mascot mood="wink" :size="70" />
+            <Mascot mood="wink" :size="68" />
             <div>
-              <strong style="display: block; margin-bottom: 4px">{{ t('ai_vision') }}</strong>
-              <span class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</span>
+              <strong style="display: block; margin-bottom: 4px; font-size: 0.9rem; color: var(--text)">
+                {{ t('ai_vision') }}
+              </strong>
+              <span class="page-sub" style="margin: 0; font-size: 0.82rem">{{ t('analyzing_hint') }}</span>
+            </div>
+          </div>
+
+          <!-- How it works steps -->
+          <div class="scan-how-steps">
+            <div v-for="(step, i) in [
+              { icon: 'camera', text: t('how_step1') },
+              { icon: 'sparkle', text: t('how_step2') },
+              { icon: 'chart', text: t('how_step3') },
+            ]" :key="i" class="scan-step-item">
+              <span class="scan-step-num">{{ i + 1 }}</span>
+              <AppIcon :name="step.icon" :size="14" style="color: var(--green); flex-shrink: 0" />
+              <span class="text-sm" style="color: var(--text-soft)">{{ step.text }}</span>
             </div>
           </div>
 
           <div class="alert">
-            <AppIcon name="info" :size="15" /> {{ t('scan_disclaimer') }}
+            <AppIcon name="info" :size="14" /> {{ t('scan_disclaimer') }}
           </div>
 
           <button
             type="button"
             class="btn btn-primary btn-block"
             :disabled="!canAnalyze || analyzing"
+            style="padding: 13px 20px; font-size: 0.95rem"
             @click="analyze"
           >
-            <AppIcon name="sparkle" :size="16" />
+            <AppIcon name="sparkle" :size="17" />
             {{ analyzing ? t('scan_analyzing') : t('scan_analyze_btn') }}
           </button>
         </div>
@@ -339,28 +369,56 @@ onBeforeUnmount(() => {
   justify-content: center;
   margin-bottom: 12px;
 }
+
 .scan-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   margin-top: 12px;
 }
+
 .scan-error {
-  margin: 12px 0 0;
-  font-size: 0.82rem;
+  margin: 10px 0 0;
+  font-size: 0.8rem;
   color: var(--coral);
   font-weight: 600;
 }
+
 .ai-tip {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
   border-radius: var(--radius);
-  background: var(--mint);
-  border: 1px solid var(--border);
+  background: var(--green-light);
+  border: 1px solid var(--green-muted);
 }
-.ai-tip svg {
-  flex: none;
+
+.scan-how-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scan-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.scan-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--green);
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 </style>

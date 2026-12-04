@@ -8,6 +8,7 @@ import {
   foodTotalsByDay,
   getGoals,
   listFoodLogsByDate,
+  listWaterLogsByDate,
   localYmd,
   num,
   publicUrl,
@@ -32,7 +33,13 @@ const waterMl = ref(0)
 const weekMap = ref({})
 
 const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack']
-const COLORS = { protein: 'var(--forest)', carbs: '#b9832f', fat: '#4a7fa5', calories: 'var(--coral)', sage: 'var(--sage)' }
+const COLORS = {
+  protein: 'var(--forest)',
+  carbs: '#b9832f',
+  fat: '#4a7fa5',
+  calories: 'var(--coral)',
+  sage: 'var(--sage)',
+}
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -72,10 +79,46 @@ function percent(value, target) {
 }
 
 const nutritionCards = computed(() => [
-  { key: 'calories', label: t('calories'), icon: 'flame', tint: 'calories', unit: 'kcal', value: Math.round(totals.value.calories), target: targets.value.calories, bar: COLORS.calories },
-  { key: 'protein', label: t('protein'), icon: 'heart', tint: 'protein', unit: 'g', value: Math.round(totals.value.protein), target: targets.value.protein, bar: COLORS.protein },
-  { key: 'carbohydrates', label: t('carbohydrates'), icon: 'apple', tint: 'carbs', unit: 'g', value: Math.round(totals.value.carbohydrates), target: targets.value.carbohydrates, bar: COLORS.carbs },
-  { key: 'fat', label: t('fat'), icon: 'droplet', tint: 'fat', unit: 'g', value: Math.round(totals.value.fat), target: targets.value.fat, bar: COLORS.fat },
+  {
+    key: 'calories',
+    label: t('calories'),
+    icon: 'flame',
+    tint: 'calories',
+    unit: 'kcal',
+    value: Math.round(totals.value.calories),
+    target: targets.value.calories,
+    bar: COLORS.calories,
+  },
+  {
+    key: 'protein',
+    label: t('protein'),
+    icon: 'heart',
+    tint: 'protein',
+    unit: 'g',
+    value: Math.round(totals.value.protein),
+    target: targets.value.protein,
+    bar: COLORS.protein,
+  },
+  {
+    key: 'carbohydrates',
+    label: t('carbohydrates'),
+    icon: 'apple',
+    tint: 'carbs',
+    unit: 'g',
+    value: Math.round(totals.value.carbohydrates),
+    target: targets.value.carbohydrates,
+    bar: COLORS.carbs,
+  },
+  {
+    key: 'fat',
+    label: t('fat'),
+    icon: 'droplet',
+    tint: 'fat',
+    unit: 'g',
+    value: Math.round(totals.value.fat),
+    target: targets.value.fat,
+    bar: COLORS.fat,
+  },
 ])
 
 const calTarget = computed(() => targets.value.calories)
@@ -98,9 +141,24 @@ const macroSegments = computed(() => {
 })
 
 const macroBars = computed(() => [
-  { label: t('protein'), value: Math.round(totals.value.protein), target: targets.value.protein, color: COLORS.protein },
-  { label: t('carbohydrates'), value: Math.round(totals.value.carbohydrates), target: targets.value.carbohydrates, color: COLORS.carbs },
-  { label: t('fat'), value: Math.round(totals.value.fat), target: targets.value.fat, color: COLORS.fat },
+  {
+    label: t('protein'),
+    value: Math.round(totals.value.protein),
+    target: targets.value.protein,
+    color: COLORS.protein,
+  },
+  {
+    label: t('carbohydrates'),
+    value: Math.round(totals.value.carbohydrates),
+    target: targets.value.carbohydrates,
+    color: COLORS.carbs,
+  },
+  {
+    label: t('fat'),
+    value: Math.round(totals.value.fat),
+    target: targets.value.fat,
+    color: COLORS.fat,
+  },
 ])
 
 const mealGroups = computed(() =>
@@ -119,7 +177,10 @@ const caloriePoints = computed(() => {
   for (let i = 6; i >= 0; i -= 1) {
     const d = addDays(today, -i)
     const ymd = localYmd(d)
-    list.push({ label: formatDayLabel(ymd, lang.value), value: Math.round(weekMap.value[ymd]?.calories || 0) })
+    list.push({
+      label: formatDayLabel(ymd, lang.value),
+      value: Math.round(weekMap.value[ymd]?.calories || 0),
+    })
   }
   return list
 })
@@ -127,7 +188,8 @@ const caloriePoints = computed(() => {
 const insight = computed(() => {
   if (logs.value.length === 0) return t('insight_no_data')
   if (totals.value.calories > calTarget.value) return t('insight_high_cal')
-  if (targets.value.protein > 0 && totals.value.protein < targets.value.protein * 0.6) return t('insight_low_protein')
+  if (targets.value.protein > 0 && totals.value.protein < targets.value.protein * 0.6)
+    return t('insight_low_protein')
   if (waterMl.value < waterTarget.value * 0.5) return t('insight_low_water')
   return t('insight_balanced')
 })
@@ -183,22 +245,26 @@ onMounted(load)
 
 <template>
   <div class="page">
+    <!-- =========================================================== HERO -->
     <section class="hero-banner">
       <div class="hero-scenery">
-        <NatureScene height="120" />
+        <NatureScene height="110" />
       </div>
       <div class="hero-banner-inner">
-        <div style="flex: 1; min-width: 260px">
-          <div class="eyebrow">{{ todayLabel }}</div>
-          <h2>{{ greeting }}, {{ firstName }}!</h2>
-          <p>{{ t('hero_track_title') }} — {{ t('landing_preview_sub') }}</p>
+        <div style="flex: 1; min-width: 240px">
+          <div class="eyebrow">
+            <AppIcon name="leaf" :size="12" />
+            {{ todayLabel }}
+          </div>
+          <h2>{{ greeting }}, {{ firstName }}! 👋</h2>
+          <p>{{ t('hero_track_title') }}</p>
           <div class="hero-banner-actions">
             <RouterLink :to="{ name: 'scan' }" class="btn btn-primary">
-              <AppIcon name="scan" :size="16" />
+              <AppIcon name="scan" :size="15" />
               {{ t('scan_your_food') }}
             </RouterLink>
             <button type="button" class="btn btn-secondary" @click="quickWater">
-              <AppIcon name="droplet" :size="16" /> +250 ml
+              <AppIcon name="droplet" :size="15" /> +250 ml
             </button>
           </div>
         </div>
@@ -206,30 +272,43 @@ onMounted(load)
         <div class="hero-target">
           <div class="stat-label">{{ t('daily_target_summary') }}</div>
           <div class="big">{{ Math.round(totals.calories) }}</div>
-          <div class="text-xs muted">/ {{ calTarget.toLocaleString() }} kcal</div>
-          <div class="progress" style="margin-top: 10px">
-            <div class="progress-bar" :style="{ width: `${Math.min(100, calPercent)}%` }" />
+          <div class="text-xs muted" style="margin-top: 1px">
+            / {{ calTarget.toLocaleString() }} kcal
           </div>
-          <div class="text-xs muted" style="margin-top: 8px">
-            <template v-if="calRemaining >= 0">{{ t('remaining') }}: {{ Math.round(calRemaining) }} kcal</template>
-            <template v-else>{{ t('over') }}: {{ Math.round(Math.abs(calRemaining)) }} kcal</template>
+          <div class="progress" style="margin-top: 10px">
+            <div
+              class="progress-bar"
+              :class="{ over: calPercent > 100 }"
+              :style="{ width: `${Math.min(100, calPercent)}%` }"
+            />
+          </div>
+          <div class="text-xs" style="margin-top: 7px; color: var(--green); font-weight: 700">
+            <template v-if="calRemaining >= 0">
+              {{ Math.round(calRemaining) }} kcal {{ t('remaining') }}
+            </template>
+            <template v-else>
+              <span style="color: var(--coral)">{{ Math.round(Math.abs(calRemaining)) }} kcal {{ t('over') }}</span>
+            </template>
           </div>
         </div>
       </div>
       <div class="hero-mascot floaty">
-        <Mascot :size="170" mood="happy" />
+        <Mascot :size="165" mood="happy" />
       </div>
     </section>
 
+    <!-- =========================================================== NUTRITION OVERVIEW -->
     <section>
-      <div class="spread" style="margin-bottom: 12px">
+      <div class="dash-section-head">
         <h2>{{ t('nutrition_overview') }}</h2>
-        <span class="text-xs muted">{{ t('of_target') }}</span>
+        <span class="text-xs muted" style="font-weight: 600">{{ t('of_target') }}</span>
       </div>
-      <div class="grid grid-4">
+      <div class="grid grid-4" style="margin-top: 12px">
         <article v-for="card in nutritionCards" :key="card.key" class="nutri-card">
           <div class="nutri-card-head">
-            <div class="nutri-icon" :class="card.tint"><AppIcon :name="card.icon" :size="21" /></div>
+            <div class="nutri-icon" :class="card.tint">
+              <AppIcon :name="card.icon" :size="19" />
+            </div>
             <span class="nutri-card-pct" :class="{ over: percent(card.value, card.target) > 100 }">
               {{ percent(card.value, card.target) }}%
             </span>
@@ -244,32 +323,38 @@ onMounted(load)
             <div
               class="progress-bar"
               :class="{ over: percent(card.value, card.target) > 100 }"
-              :style="{ width: `${Math.min(100, percent(card.value, card.target))}%`, background: card.bar }"
+              :style="{
+                width: `${Math.min(100, percent(card.value, card.target))}%`,
+                background: card.bar,
+              }"
             />
           </div>
         </article>
       </div>
     </section>
 
+    <!-- =========================================================== QUICK ACTIONS -->
     <section>
-      <h2 style="margin-bottom: 12px">{{ t('quick_actions') }}</h2>
-      <div class="quick-actions">
+      <div class="dash-section-head">
+        <h2>{{ t('quick_actions') }}</h2>
+      </div>
+      <div class="quick-actions" style="margin-top: 12px">
         <RouterLink :to="{ name: 'scan' }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="scan" :size="22" /></span>
+          <span class="quick-action-icon"><AppIcon name="scan" :size="21" /></span>
           <span>
             <strong>{{ t('quick_scan_food') }}</strong>
             <span>{{ t('quick_scan_food_desc') }}</span>
           </span>
         </RouterLink>
         <RouterLink :to="{ name: 'scan', query: { mode: 'upload' } }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="image" :size="22" /></span>
+          <span class="quick-action-icon"><AppIcon name="image" :size="21" /></span>
           <span>
             <strong>{{ t('quick_upload_food') }}</strong>
             <span>{{ t('quick_upload_food_desc') }}</span>
           </span>
         </RouterLink>
         <RouterLink :to="{ name: 'diary' }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="calendar" :size="22" /></span>
+          <span class="quick-action-icon"><AppIcon name="calendar" :size="21" /></span>
           <span>
             <strong>{{ t('quick_view_history') }}</strong>
             <span>{{ t('quick_view_history_desc') }}</span>
@@ -278,66 +363,116 @@ onMounted(load)
       </div>
     </section>
 
+    <!-- =========================================================== MEALS + INSIGHTS -->
     <div class="grid grid-2" style="align-items: start">
+      <!-- Meal history -->
       <section class="card">
         <div class="card-header">
           <span class="card-title">{{ t('meal_history') }}</span>
-          <RouterLink :to="{ name: 'diary' }" class="text-xs strong">{{ t('food_history') }} &rarr;</RouterLink>
+          <RouterLink :to="{ name: 'diary' }" class="text-xs strong" style="color: var(--green)">
+            {{ t('food_history') }} →
+          </RouterLink>
         </div>
 
         <div v-if="loading" class="card-body stack-sm">
-          <div class="skeleton" style="height: 54px" />
-          <div class="skeleton" style="height: 54px" />
+          <div class="skeleton" style="height: 52px; border-radius: 12px" />
+          <div class="skeleton" style="height: 52px; border-radius: 12px" />
+          <div class="skeleton" style="height: 52px; border-radius: 12px" />
         </div>
 
         <div v-else-if="mealGroups.length === 0" class="empty">
-          <EmptyPlate :size="160" />
+          <EmptyPlate :size="140" />
           <p style="margin: 0">{{ t('no_meals_today') }}</p>
-          <RouterLink :to="{ name: 'scan' }" class="btn btn-primary btn-sm">{{ t('scan_your_food') }}</RouterLink>
+          <RouterLink :to="{ name: 'scan' }" class="btn btn-primary btn-sm">
+            {{ t('scan_your_food') }}
+          </RouterLink>
         </div>
 
         <div v-else>
           <div v-for="group in mealGroups" :key="group.type" class="meal-group">
             <div class="meal-group-head">
-              <span class="meal-badge"><AppIcon name="utensils" :size="16" /></span>
+              <span class="meal-badge"><AppIcon name="utensils" :size="14" /></span>
               <h4>{{ t(`meal_${group.type}`) }}</h4>
               <span class="meal-total">{{ mealCalories(group.items) }} kcal</span>
             </div>
             <div class="row-list">
               <div v-for="row in group.items" :key="row.id" class="row">
-                <img v-if="thumb(row)" :src="thumb(row)" alt="food" class="thumb" />
-                <div v-else class="thumb-icon"><AppIcon name="utensils" :size="18" /></div>
+                <div class="thumb">
+                  <img v-if="thumb(row)" :src="thumb(row)" :alt="row.food_name" />
+                  <AppIcon v-else name="utensils" :size="17" />
+                </div>
                 <div class="row-main">
                   <div class="row-title">
                     {{ row.food_name }}
-                    <span v-if="row.is_ai_estimate" class="badge badge-accent" style="margin-left: 5px">{{ t('ai_estimate_badge') }}</span>
+                    <span v-if="row.is_ai_estimate" class="badge badge-accent" style="margin-left: 5px; font-size: 0.65rem">
+                      {{ t('ai_estimate_badge') }}
+                    </span>
                   </div>
                   <div class="row-sub">
                     {{ formatTime(row.logged_at, lang) }} · P {{ Math.round(num(row.protein)) }}g · C {{ Math.round(num(row.carbohydrates)) }}g · F {{ Math.round(num(row.fat)) }}g
                   </div>
                 </div>
-                <div class="row-meta">{{ Math.round(num(row.calories)) }} <small class="muted">kcal</small></div>
+                <div class="row-meta">
+                  {{ Math.round(num(row.calories)) }}
+                  <small class="muted"> kcal</small>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
+      <!-- Right column -->
       <section class="stack">
+        <!-- Insights -->
         <div class="card">
           <div class="card-header">
             <span class="card-title">{{ t('nutrition_insights') }}</span>
-            <span class="badge badge-accent"><AppIcon name="sparkle" :size="12" /> {{ t('ai_recommendation') }}</span>
+            <span class="badge badge-accent">
+              <AppIcon name="sparkle" :size="11" /> {{ t('ai_recommendation') }}
+            </span>
           </div>
           <div class="card-body">
             <div class="insight-box">
-              <span class="quick-action-icon" style="background: var(--coral-soft); color: var(--coral)"><AppIcon name="sparkle" :size="20" /></span>
-              <p style="margin: 0">{{ insight }}</p>
+              <span class="insight-icon"><AppIcon name="sparkle" :size="18" /></span>
+              <p style="margin: 0; font-size: 0.875rem; line-height: 1.6; color: var(--text-soft)">
+                {{ insight }}
+              </p>
             </div>
-            <p class="note" style="margin: 12px 0 0">{{ t('ai_disclaimer_short') }}</p>
+            <p class="note" style="margin: 10px 0 0">{{ t('ai_disclaimer_short') }}</p>
           </div>
         </div>
 
+        <!-- Water progress -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">{{ t('nav_water') }}</span>
+            <RouterLink :to="{ name: 'water' }" class="text-xs strong" style="color: var(--green)">
+              {{ t('water_history') }} →
+            </RouterLink>
+          </div>
+          <div class="card-body">
+            <div class="spread" style="margin-bottom: 10px">
+              <div>
+                <div class="stat-value" style="font-size: 1.3rem">
+                  {{ waterMl.toLocaleString() }}
+                  <small>/ {{ waterTarget.toLocaleString() }} ml</small>
+                </div>
+                <div class="text-xs muted" style="margin-top: 3px; font-weight: 600">
+                  {{ waterPercent }}% {{ t('water_percent_of_target') }}
+                </div>
+              </div>
+              <div class="nutri-icon water">
+                <AppIcon name="droplet" :size="20" />
+              </div>
+            </div>
+            <div class="progress" style="height: 10px">
+              <div class="progress-bar" :style="{ width: `${waterPercent}%`, background: '#4a9fcf' }" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Macro overview -->
         <div class="card">
           <div class="card-header">
             <span class="card-title">{{ t('macro_overview') }}</span>
@@ -346,7 +481,7 @@ onMounted(load)
             <div class="donut-wrap">
               <DonutChart
                 :segments="macroSegments"
-                :size="130"
+                :size="120"
                 :center-value="Math.round(totals.calories)"
                 center-label="kcal"
               />
@@ -354,10 +489,16 @@ onMounted(load)
                 <div v-for="bar in macroBars" :key="bar.label" class="macro-line">
                   <div class="macro-line-head">
                     <span>{{ bar.label }}</span>
-                    <span class="muted">{{ bar.value }} / {{ bar.target }} g</span>
+                    <span class="muted">{{ bar.value }} / {{ bar.target }}g</span>
                   </div>
                   <div class="progress">
-                    <div class="progress-bar" :style="{ width: `${Math.min(100, percent(bar.value, bar.target))}%`, background: bar.color }" />
+                    <div
+                      class="progress-bar"
+                      :style="{
+                        width: `${Math.min(100, percent(bar.value, bar.target))}%`,
+                        background: bar.color,
+                      }"
+                    />
                   </div>
                 </div>
               </div>
@@ -367,6 +508,7 @@ onMounted(load)
       </section>
     </div>
 
+    <!-- =========================================================== CALORIE TREND -->
     <section class="card">
       <div class="card-header">
         <span class="card-title">{{ t('nutrition_trends') }}</span>
@@ -380,14 +522,30 @@ onMounted(load)
 </template>
 
 <style scoped>
+.dash-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .insight-box {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: flex-start;
-  background: var(--bg-soft);
+  background: var(--green-light);
   border-radius: var(--radius);
-  padding: 16px;
-  font-size: 0.9rem;
-  color: var(--text-soft);
+  padding: 14px;
+  border: 1px solid var(--green-muted);
+}
+
+.insight-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--green);
+  color: white;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 </style>
