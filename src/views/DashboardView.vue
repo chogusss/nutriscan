@@ -34,11 +34,11 @@ const weekMap = ref({})
 
 const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack']
 const COLORS = {
-  protein: 'var(--forest)',
-  carbs: '#b9832f',
-  fat: '#4a7fa5',
-  calories: 'var(--coral)',
-  sage: 'var(--sage)',
+  protein: '#22a06b',
+  carbs: '#2a7fa5',
+  fat: '#e98578',
+  calories: '#e98578',
+  sage: '#a8c9b5',
 }
 
 const greeting = computed(() => {
@@ -78,49 +78,6 @@ function percent(value, target) {
   return target > 0 ? Math.round((value / target) * 100) : 0
 }
 
-const nutritionCards = computed(() => [
-  {
-    key: 'calories',
-    label: t('calories'),
-    icon: 'flame',
-    tint: 'calories',
-    unit: 'kcal',
-    value: Math.round(totals.value.calories),
-    target: targets.value.calories,
-    bar: COLORS.calories,
-  },
-  {
-    key: 'protein',
-    label: t('protein'),
-    icon: 'heart',
-    tint: 'protein',
-    unit: 'g',
-    value: Math.round(totals.value.protein),
-    target: targets.value.protein,
-    bar: COLORS.protein,
-  },
-  {
-    key: 'carbohydrates',
-    label: t('carbohydrates'),
-    icon: 'apple',
-    tint: 'carbs',
-    unit: 'g',
-    value: Math.round(totals.value.carbohydrates),
-    target: targets.value.carbohydrates,
-    bar: COLORS.carbs,
-  },
-  {
-    key: 'fat',
-    label: t('fat'),
-    icon: 'droplet',
-    tint: 'fat',
-    unit: 'g',
-    value: Math.round(totals.value.fat),
-    target: targets.value.fat,
-    bar: COLORS.fat,
-  },
-])
-
 const calTarget = computed(() => targets.value.calories)
 const calRemaining = computed(() => calTarget.value - totals.value.calories)
 const calPercent = computed(() => percent(totals.value.calories, calTarget.value))
@@ -139,27 +96,6 @@ const macroSegments = computed(() => {
     { label: t('fat'), value: f, color: COLORS.fat },
   ]
 })
-
-const macroBars = computed(() => [
-  {
-    label: t('protein'),
-    value: Math.round(totals.value.protein),
-    target: targets.value.protein,
-    color: COLORS.protein,
-  },
-  {
-    label: t('carbohydrates'),
-    value: Math.round(totals.value.carbohydrates),
-    target: targets.value.carbohydrates,
-    color: COLORS.carbs,
-  },
-  {
-    label: t('fat'),
-    value: Math.round(totals.value.fat),
-    target: targets.value.fat,
-    color: COLORS.fat,
-  },
-])
 
 const mealGroups = computed(() =>
   mealTypes
@@ -206,6 +142,49 @@ const todayLabel = computed(() =>
   })
 )
 
+// Mini calendar
+const calendarNow = ref(new Date())
+const calendarYear = computed(() => calendarNow.value.getFullYear())
+const calendarMonth = computed(() => calendarNow.value.getMonth())
+const calendarMonthLabel = computed(() =>
+  calendarNow.value.toLocaleDateString(lang.value === 'en' ? 'en-US' : 'id-ID', {
+    month: 'long',
+    year: 'numeric',
+  })
+)
+const calendarDays = computed(() => {
+  const year = calendarYear.value
+  const month = calendarMonth.value
+  const firstDay = new Date(year, month, 1).getDay()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const today = new Date()
+  const todayNum = today.getDate()
+  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month
+  const cells = []
+  for (let i = 0; i < firstDay; i++) cells.push(null)
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ymd = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    cells.push({
+      day: d,
+      isToday: isCurrentMonth && d === todayNum,
+      hasData: !!(weekMap.value[ymd]?.calories > 0),
+    })
+  }
+  return cells
+})
+const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+function prevMonth() {
+  const d = new Date(calendarNow.value)
+  d.setMonth(d.getMonth() - 1)
+  calendarNow.value = d
+}
+function nextMonth() {
+  const d = new Date(calendarNow.value)
+  d.setMonth(d.getMonth() + 1)
+  calendarNow.value = d
+}
+
 async function load() {
   if (!auth.user) return
   loading.value = true
@@ -245,307 +224,835 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <!-- =========================================================== HERO -->
-    <section class="hero-banner">
-      <div class="hero-scenery">
-        <NatureScene height="110" />
-      </div>
-      <div class="hero-banner-inner">
-        <div style="flex: 1; min-width: 240px">
-          <div class="eyebrow">
-            <AppIcon name="leaf" :size="12" />
-            {{ todayLabel }}
+
+    <!-- ============================================== MAIN 3-COLUMN GRID -->
+    <div class="dash-layout">
+
+      <!-- ==================== LEFT COLUMN -->
+      <div class="dash-col-left">
+
+        <!-- Hero Challenge Card (green, ref 1 left card) -->
+        <div class="hero-challenge-card">
+          <div class="hero-challenge-bg">
+            <NatureScene height="100%" :showMascot="false" />
           </div>
-          <h2>{{ greeting }}, {{ firstName }}! 👋</h2>
-          <p>{{ t('hero_track_title') }}</p>
-          <div class="hero-banner-actions">
-            <RouterLink :to="{ name: 'scan' }" class="btn btn-primary">
-              <AppIcon name="scan" :size="15" />
+          <div class="hero-challenge-overlay" />
+          <div class="hero-challenge-content">
+            <div class="hero-challenge-top">
+              <div class="hero-challenge-greeting">
+                <span class="text-xs" style="color:rgba(255,255,255,0.7); font-weight:600; letter-spacing:0.05em; text-transform:uppercase">
+                  {{ todayLabel }}
+                </span>
+              </div>
+              <div class="hero-challenge-avatars">
+                <div class="avatar-stack">
+                  <div class="avatar-mini">
+                    <AppIcon name="user" :size="12" />
+                  </div>
+                  <div class="avatar-mini" style="margin-left:-8px">
+                    <AppIcon name="users" :size="12" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="hero-challenge-body">
+              <h2 class="hero-challenge-title">
+                {{ greeting }}, {{ firstName }}! 🌿
+              </h2>
+              <p class="hero-challenge-sub">{{ t('hero_track_title') }}</p>
+            </div>
+            <div class="hero-challenge-actions">
+              <RouterLink :to="{ name: 'scan' }" class="btn btn-white">
+                <AppIcon name="scan" :size="15" />
+                {{ t('scan_your_food') }}
+              </RouterLink>
+              <button type="button" class="btn-circle-sm" @click="quickWater">
+                <AppIcon name="forward" :size="16" />
+              </button>
+            </div>
+          </div>
+          <div class="hero-mascot-float floaty">
+            <Mascot :size="130" mood="happy" />
+          </div>
+        </div>
+
+        <!-- Daily Calories (ref 1 Daily Calories card) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">{{ t('meal_history') }}</span>
+            <RouterLink :to="{ name: 'diary' }" class="text-xs" style="color:var(--green); font-weight:700">
+              {{ t('food_history') }} →
+            </RouterLink>
+          </div>
+
+          <!-- Loading skeleton -->
+          <div v-if="loading" class="card-body stack-sm">
+            <div class="skeleton" style="height:60px; border-radius:14px" />
+            <div class="skeleton" style="height:60px; border-radius:14px" />
+            <div class="skeleton" style="height:60px; border-radius:14px" />
+          </div>
+
+          <!-- Empty -->
+          <div v-else-if="mealGroups.length === 0" class="empty" style="padding:30px 20px">
+            <EmptyPlate :size="100" />
+            <p style="margin:0; font-size:0.85rem">{{ t('no_meals_today') }}</p>
+            <RouterLink :to="{ name: 'scan' }" class="btn btn-primary btn-sm">
               {{ t('scan_your_food') }}
             </RouterLink>
-            <button type="button" class="btn btn-secondary" @click="quickWater">
-              <AppIcon name="droplet" :size="15" /> +250 ml
-            </button>
           </div>
-        </div>
 
-        <div class="hero-target">
-          <div class="stat-label">{{ t('daily_target_summary') }}</div>
-          <div class="big">{{ Math.round(totals.calories) }}</div>
-          <div class="text-xs muted" style="margin-top: 1px">
-            / {{ calTarget.toLocaleString() }} kcal
-          </div>
-          <div class="progress" style="margin-top: 10px">
-            <div
-              class="progress-bar"
-              :class="{ over: calPercent > 100 }"
-              :style="{ width: `${Math.min(100, calPercent)}%` }"
-            />
-          </div>
-          <div class="text-xs" style="margin-top: 7px; color: var(--green); font-weight: 700">
-            <template v-if="calRemaining >= 0">
-              {{ Math.round(calRemaining) }} kcal {{ t('remaining') }}
-            </template>
-            <template v-else>
-              <span style="color: var(--coral)">{{ Math.round(Math.abs(calRemaining)) }} kcal {{ t('over') }}</span>
-            </template>
-          </div>
-        </div>
-      </div>
-      <div class="hero-mascot floaty">
-        <Mascot :size="165" mood="happy" />
-      </div>
-    </section>
-
-    <!-- =========================================================== NUTRITION OVERVIEW -->
-    <section>
-      <div class="dash-section-head">
-        <h2>{{ t('nutrition_overview') }}</h2>
-        <span class="text-xs muted" style="font-weight: 600">{{ t('of_target') }}</span>
-      </div>
-      <div class="grid grid-4" style="margin-top: 12px">
-        <article v-for="card in nutritionCards" :key="card.key" class="nutri-card">
-          <div class="nutri-card-head">
-            <div class="nutri-icon" :class="card.tint">
-              <AppIcon :name="card.icon" :size="19" />
-            </div>
-            <span class="nutri-card-pct" :class="{ over: percent(card.value, card.target) > 100 }">
-              {{ percent(card.value, card.target) }}%
-            </span>
-          </div>
-          <div>
-            <div class="nutri-card-name">{{ card.label }}</div>
-            <div class="nutri-card-value">
-              {{ card.value }}<small>/ {{ card.target }} {{ card.unit }}</small>
-            </div>
-          </div>
-          <div class="progress">
-            <div
-              class="progress-bar"
-              :class="{ over: percent(card.value, card.target) > 100 }"
-              :style="{
-                width: `${Math.min(100, percent(card.value, card.target))}%`,
-                background: card.bar,
-              }"
-            />
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- =========================================================== QUICK ACTIONS -->
-    <section>
-      <div class="dash-section-head">
-        <h2>{{ t('quick_actions') }}</h2>
-      </div>
-      <div class="quick-actions" style="margin-top: 12px">
-        <RouterLink :to="{ name: 'scan' }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="scan" :size="21" /></span>
-          <span>
-            <strong>{{ t('quick_scan_food') }}</strong>
-            <span>{{ t('quick_scan_food_desc') }}</span>
-          </span>
-        </RouterLink>
-        <RouterLink :to="{ name: 'scan', query: { mode: 'upload' } }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="image" :size="21" /></span>
-          <span>
-            <strong>{{ t('quick_upload_food') }}</strong>
-            <span>{{ t('quick_upload_food_desc') }}</span>
-          </span>
-        </RouterLink>
-        <RouterLink :to="{ name: 'diary' }" class="quick-action">
-          <span class="quick-action-icon"><AppIcon name="calendar" :size="21" /></span>
-          <span>
-            <strong>{{ t('quick_view_history') }}</strong>
-            <span>{{ t('quick_view_history_desc') }}</span>
-          </span>
-        </RouterLink>
-      </div>
-    </section>
-
-    <!-- =========================================================== MEALS + INSIGHTS -->
-    <div class="grid grid-2" style="align-items: start">
-      <!-- Meal history -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">{{ t('meal_history') }}</span>
-          <RouterLink :to="{ name: 'diary' }" class="text-xs strong" style="color: var(--green)">
-            {{ t('food_history') }} →
-          </RouterLink>
-        </div>
-
-        <div v-if="loading" class="card-body stack-sm">
-          <div class="skeleton" style="height: 52px; border-radius: 12px" />
-          <div class="skeleton" style="height: 52px; border-radius: 12px" />
-          <div class="skeleton" style="height: 52px; border-radius: 12px" />
-        </div>
-
-        <div v-else-if="mealGroups.length === 0" class="empty">
-          <EmptyPlate :size="140" />
-          <p style="margin: 0">{{ t('no_meals_today') }}</p>
-          <RouterLink :to="{ name: 'scan' }" class="btn btn-primary btn-sm">
-            {{ t('scan_your_food') }}
-          </RouterLink>
-        </div>
-
-        <div v-else>
-          <div v-for="group in mealGroups" :key="group.type" class="meal-group">
-            <div class="meal-group-head">
-              <span class="meal-badge"><AppIcon name="utensils" :size="14" /></span>
-              <h4>{{ t(`meal_${group.type}`) }}</h4>
-              <span class="meal-total">{{ mealCalories(group.items) }} kcal</span>
-            </div>
-            <div class="row-list">
-              <div v-for="row in group.items" :key="row.id" class="row">
-                <div class="thumb">
-                  <img v-if="thumb(row)" :src="thumb(row)" :alt="row.food_name" />
-                  <AppIcon v-else name="utensils" :size="17" />
-                </div>
-                <div class="row-main">
-                  <div class="row-title">
-                    {{ row.food_name }}
-                    <span v-if="row.is_ai_estimate" class="badge badge-accent" style="margin-left: 5px; font-size: 0.65rem">
-                      {{ t('ai_estimate_badge') }}
-                    </span>
-                  </div>
-                  <div class="row-sub">
-                    {{ formatTime(row.logged_at, lang) }} · P {{ Math.round(num(row.protein)) }}g · C {{ Math.round(num(row.carbohydrates)) }}g · F {{ Math.round(num(row.fat)) }}g
+          <!-- Meal rows — ref 1 style -->
+          <div v-else class="card-body" style="padding-top:12px">
+            <template v-for="group in mealGroups" :key="group.type">
+              <div
+                v-for="row in group.items"
+                :key="row.id"
+                class="daily-cal-row"
+              >
+                <div class="daily-cal-info">
+                  <div class="daily-cal-name">{{ row.food_name }}</div>
+                  <div class="daily-cal-sub">
+                    {{ t(`meal_${group.type}`) }} · {{ formatTime(row.logged_at, lang) }}
                   </div>
                 </div>
-                <div class="row-meta">
-                  {{ Math.round(num(row.calories)) }}
-                  <small class="muted"> kcal</small>
+                <div class="daily-cal-right">
+                  <span class="daily-cal-kcal">{{ Math.round(num(row.calories)) }} Kcal</span>
+                  <RouterLink :to="{ name: 'diary' }" class="daily-cal-arrow">
+                    <AppIcon name="forward" :size="14" />
+                  </RouterLink>
                 </div>
               </div>
+            </template>
+
+            <!-- Remaining row -->
+            <div class="daily-cal-remaining">
+              <div class="daily-cal-remaining-bars">
+                <span class="remain-dot protein" />
+                <span class="remain-dot carbs" />
+                <span class="remain-dot fat" />
+              </div>
+              <span class="text-xs muted">{{ t('remaining') }}</span>
+              <span class="remain-kcal">
+                {{ Math.max(0, Math.round(calRemaining)) }} Kcal
+              </span>
+              <RouterLink :to="{ name: 'diary' }" class="btn btn-dark btn-sm" style="margin-left:auto; border-radius:50%; width:36px; height:36px; padding:0">
+                <AppIcon name="plus" :size="16" />
+              </RouterLink>
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- Right column -->
-      <section class="stack">
-        <!-- Insights -->
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title">{{ t('nutrition_insights') }}</span>
-            <span class="badge badge-accent">
-              <AppIcon name="sparkle" :size="11" /> {{ t('ai_recommendation') }}
+      </div>
+
+      <!-- ==================== MIDDLE COLUMN -->
+      <div class="dash-col-mid">
+
+        <!-- Daily Activity — dark card (ref 1) -->
+        <div class="card-dark activity-card">
+          <div class="activity-header">
+            <div>
+              <div class="activity-title">{{ t('nutrition_trends') }}</div>
+              <div class="activity-kcal">
+                {{ Math.round(totals.calories).toLocaleString() }} Kcal
+              </div>
+            </div>
+            <div class="activity-badge">
+              <span>{{ calPercent }}%</span>
+              <AppIcon name="trending-up" :size="13" />
+            </div>
+          </div>
+
+          <!-- Wave / bar chart on dark bg -->
+          <div class="activity-chart">
+            <BarChart
+              :points="caloriePoints"
+              :target="calTarget"
+              accent="rgba(167,218,186,0.85)"
+              :height="90"
+            />
+          </div>
+
+          <div class="activity-footer">
+            <span class="text-xs" style="color:rgba(255,255,255,0.45); font-weight:600">
+              {{ todayLabel }}
             </span>
           </div>
-          <div class="card-body">
-            <div class="insight-box">
-              <span class="insight-icon"><AppIcon name="sparkle" :size="18" /></span>
-              <p style="margin: 0; font-size: 0.875rem; line-height: 1.6; color: var(--text-soft)">
-                {{ insight }}
-              </p>
+        </div>
+
+        <!-- Daily Recap — ref 1 colored blocks -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">{{ t('nutrition_overview') }}</span>
+            <span class="badge badge-accent text-xs">{{ t('of_target') }}</span>
+          </div>
+          <div class="card-body" style="padding-top:8px; padding-bottom:8px">
+
+            <!-- Carbs -->
+            <div class="recap-macro-row">
+              <div class="recap-block carbs">
+                {{ Math.round(totals.carbohydrates) }}g
+              </div>
+              <div class="recap-macro-info">
+                <div class="label">{{ t('carbohydrates') }}</div>
+                <div class="progress-dark" style="max-width:160px">
+                  <div
+                    class="progress-dark-bar"
+                    :style="{ width: `${Math.min(100, percent(totals.carbohydrates, targets.carbohydrates))}%` }"
+                  />
+                </div>
+              </div>
+              <span class="pct muted text-xs">{{ percent(totals.carbohydrates, targets.carbohydrates) }}%</span>
             </div>
-            <p class="note" style="margin: 10px 0 0">{{ t('ai_disclaimer_short') }}</p>
+
+            <!-- Protein -->
+            <div class="recap-macro-row">
+              <div class="recap-block protein">
+                {{ Math.round(totals.protein) }}g
+              </div>
+              <div class="recap-macro-info">
+                <div class="label">{{ t('protein') }}</div>
+                <div class="progress-dark" style="max-width:160px">
+                  <div
+                    class="progress-dark-bar"
+                    :style="{ width: `${Math.min(100, percent(totals.protein, targets.protein))}%` }"
+                  />
+                </div>
+              </div>
+              <span class="pct muted text-xs">{{ percent(totals.protein, targets.protein) }}%</span>
+            </div>
+
+            <!-- Fat -->
+            <div class="recap-macro-row">
+              <div class="recap-block fat">
+                {{ Math.round(totals.fat) }}g
+              </div>
+              <div class="recap-macro-info">
+                <div class="label">{{ t('fat') }}</div>
+                <div class="progress-dark" style="max-width:160px">
+                  <div
+                    class="progress-dark-bar"
+                    :style="{ width: `${Math.min(100, percent(totals.fat, targets.fat))}%` }"
+                  />
+                </div>
+              </div>
+              <span class="pct muted text-xs">{{ percent(totals.fat, targets.fat) }}%</span>
+            </div>
+
           </div>
         </div>
 
-        <!-- Water progress -->
+      </div>
+
+      <!-- ==================== RIGHT COLUMN -->
+      <div class="dash-col-right">
+
+        <!-- Mini Calendar (ref 1) -->
         <div class="card">
-          <div class="card-header">
-            <span class="card-title">{{ t('nav_water') }}</span>
-            <RouterLink :to="{ name: 'water' }" class="text-xs strong" style="color: var(--green)">
-              {{ t('water_history') }} →
-            </RouterLink>
-          </div>
-          <div class="card-body">
-            <div class="spread" style="margin-bottom: 10px">
-              <div>
-                <div class="stat-value" style="font-size: 1.3rem">
-                  {{ waterMl.toLocaleString() }}
-                  <small>/ {{ waterTarget.toLocaleString() }} ml</small>
-                </div>
-                <div class="text-xs muted" style="margin-top: 3px; font-weight: 600">
-                  {{ waterPercent }}% {{ t('water_percent_of_target') }}
+          <div class="card-body" style="padding:16px">
+            <div class="mini-cal">
+              <div class="mini-cal-header">
+                <h4>{{ calendarMonthLabel }}</h4>
+                <div class="inline" style="gap:6px">
+                  <button type="button" class="mini-cal-nav" @click="prevMonth">
+                    <AppIcon name="chevron-left" :size="13" />
+                  </button>
+                  <button type="button" class="mini-cal-nav" @click="nextMonth">
+                    <AppIcon name="chevron-right" :size="13" />
+                  </button>
                 </div>
               </div>
-              <div class="nutri-icon water">
-                <AppIcon name="droplet" :size="20" />
+              <div class="mini-cal-grid">
+                <div v-for="d in dayLabels" :key="d" class="mini-cal-day-label">{{ d }}</div>
+                <template v-for="(cell, i) in calendarDays" :key="i">
+                  <div v-if="cell === null" />
+                  <div
+                    v-else
+                    class="mini-cal-day"
+                    :class="{ today: cell.isToday, 'has-data': cell.hasData }"
+                  >
+                    {{ cell.day }}
+                  </div>
+                </template>
               </div>
-            </div>
-            <div class="progress" style="height: 10px">
-              <div class="progress-bar" :style="{ width: `${waterPercent}%`, background: '#4a9fcf' }" />
             </div>
           </div>
         </div>
 
-        <!-- Macro overview -->
+        <!-- Calories Budget donut (ref 1) -->
         <div class="card">
           <div class="card-header">
-            <span class="card-title">{{ t('macro_overview') }}</span>
+            <span class="card-title">{{ t('daily_target_summary') }}</span>
+            <span class="text-xs muted" style="font-weight:600">{{ t('nutrition_overview') }}</span>
           </div>
-          <div class="card-body">
-            <div class="donut-wrap">
+          <div class="card-body" style="display:flex; flex-direction:column; align-items:center; gap:14px; padding:20px 18px">
+            <div class="calories-donut-wrap">
               <DonutChart
-                :segments="macroSegments"
-                :size="120"
+                :segments="macroSegments.length ? macroSegments : [{ label: 'empty', value: 1, color: 'var(--surface-2)' }]"
+                :size="150"
+                :thickness="18"
                 :center-value="Math.round(totals.calories)"
                 center-label="kcal"
               />
-              <div class="donut-legend">
-                <div v-for="bar in macroBars" :key="bar.label" class="macro-line">
-                  <div class="macro-line-head">
-                    <span>{{ bar.label }}</span>
-                    <span class="muted">{{ bar.value }} / {{ bar.target }}g</span>
-                  </div>
-                  <div class="progress">
-                    <div
-                      class="progress-bar"
-                      :style="{
-                        width: `${Math.min(100, percent(bar.value, bar.target))}%`,
-                        background: bar.color,
-                      }"
-                    />
-                  </div>
-                </div>
+            </div>
+            <div class="calories-donut-legend">
+              <div
+                v-for="seg in macroSegments"
+                :key="seg.label"
+                class="cal-legend-row"
+              >
+                <span class="cal-legend-dot" :style="{ background: seg.color }" />
+                <span class="text-xs" style="color:var(--text-soft); font-weight:600">{{ seg.label }}</span>
+                <span class="text-xs strong" style="margin-left:auto; color:var(--text)">
+                  {{ Math.round(seg.value) }} kcal
+                </span>
+              </div>
+              <div class="cal-legend-row" style="margin-top:4px; border-top:1px solid var(--border); padding-top:8px">
+                <span class="text-xs" style="color:var(--muted); font-weight:600">{{ t('target') }}</span>
+                <span class="text-xs strong" style="margin-left:auto; color:var(--green)">
+                  {{ calTarget.toLocaleString() }} kcal
+                </span>
               </div>
             </div>
           </div>
         </div>
-      </section>
+
+        <!-- Drink Water card (ref 1 — dark card with image feel) -->
+        <div class="water-cta-card">
+          <div class="water-cta-bg" />
+          <div class="water-cta-content">
+            <div class="water-cta-left">
+              <h4 class="water-cta-title">
+                {{ t('nav_water') }}
+              </h4>
+              <p class="water-cta-time text-xs">
+                {{ waterMl.toLocaleString() }} / {{ waterTarget.toLocaleString() }} ml
+              </p>
+            </div>
+            <div class="water-cta-ring">
+              <svg width="52" height="52" viewBox="0 0 52 52">
+                <circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="4" />
+                <circle
+                  cx="26" cy="26" r="22"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                  :stroke-dasharray="`${waterPercent * 1.382} 138.2`"
+                  stroke-dashoffset="34.6"
+                  transform="rotate(-90 26 26)"
+                />
+                <text x="26" y="30" text-anchor="middle" font-size="10" font-weight="800" fill="white">
+                  {{ waterPercent }}%
+                </text>
+              </svg>
+            </div>
+          </div>
+          <RouterLink :to="{ name: 'water' }" class="water-cta-btn">
+            <AppIcon name="plus" :size="14" />
+            {{ t('add') }}
+          </RouterLink>
+        </div>
+
+        <!-- AI Insight -->
+        <div class="card insight-mini-card">
+          <div class="card-body" style="padding:14px 16px">
+            <div class="insight-mini-row">
+              <div class="insight-mini-icon">
+                <AppIcon name="sparkle" :size="16" />
+              </div>
+              <p class="text-sm" style="margin:0; color:var(--text-soft); line-height:1.55; flex:1">
+                {{ insight }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
     </div>
 
-    <!-- =========================================================== CALORIE TREND -->
-    <section class="card">
-      <div class="card-header">
-        <span class="card-title">{{ t('nutrition_trends') }}</span>
-        <span class="badge">{{ t('target') }} {{ calTarget.toLocaleString() }} kcal</span>
-      </div>
-      <div class="card-body">
-        <BarChart :points="caloriePoints" :target="calTarget" :accent="COLORS.sage" />
-      </div>
-    </section>
   </div>
 </template>
 
 <style scoped>
-.dash-section-head {
+/* ============================================================ DASHBOARD LAYOUT */
+.dash-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr 300px;
+  gap: 20px;
+  align-items: start;
+}
+
+.dash-col-left,
+.dash-col-mid,
+.dash-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ============================================================ HERO CHALLENGE CARD */
+.hero-challenge-card {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-height: 200px;
+  background: var(--green);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.hero-challenge-bg {
+  position: absolute;
+  inset: 0;
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.hero-challenge-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    160deg,
+    rgba(23, 76, 56, 0.3) 0%,
+    rgba(34, 160, 107, 0.6) 50%,
+    rgba(23, 76, 56, 0.85) 100%
+  );
+  pointer-events: none;
+}
+
+.hero-challenge-content {
+  position: relative;
+  z-index: 2;
+  padding: 20px 20px 20px;
+}
+
+.hero-challenge-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 10px;
 }
 
-.insight-box {
+.avatar-stack {
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  background: var(--green-light);
-  border-radius: var(--radius);
-  padding: 14px;
-  border: 1px solid var(--green-muted);
+  align-items: center;
 }
 
-.insight-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: var(--green);
+.avatar-mini {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  display: grid;
+  place-items: center;
+  color: white;
+}
+
+.hero-challenge-title {
+  font-size: clamp(1.2rem, 2vw, 1.5rem);
+  font-weight: 800;
+  color: white;
+  line-height: 1.2;
+  font-family: var(--font-display);
+  margin-bottom: 4px;
+}
+
+.hero-challenge-sub {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.72);
+  margin: 0 0 14px;
+  line-height: 1.4;
+}
+
+.hero-challenge-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-white {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: white;
+  color: var(--forest);
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 9px 18px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.15s, box-shadow 0.15s;
+  font-family: inherit;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+
+.btn-white:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  text-decoration: none;
+  color: var(--forest);
+}
+
+.btn-circle-sm {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   color: white;
   display: grid;
   place-items: center;
+  cursor: pointer;
+  transition: background 0.15s;
   flex-shrink: 0;
+}
+
+.btn-circle-sm:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.hero-mascot-float {
+  position: absolute;
+  right: 14px;
+  bottom: -4px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ============================================================ DAILY CALORIES ROWS */
+.daily-cal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--green-light);
+  border: 1px solid var(--green-muted);
+  margin-bottom: 10px;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.daily-cal-row:hover {
+  background: var(--green-mid);
+  transform: translateX(2px);
+}
+
+.daily-cal-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.daily-cal-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daily-cal-sub {
+  font-size: 0.75rem;
+  color: var(--text-soft);
+  margin-top: 2px;
+}
+
+.daily-cal-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.daily-cal-kcal {
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.daily-cal-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  transition: background 0.15s, transform 0.15s;
+  flex-shrink: 0;
+}
+
+.daily-cal-arrow:hover {
+  background: var(--green);
+  color: white;
+  transform: scale(1.1);
+}
+
+/* Remaining row */
+.daily-cal-remaining {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+}
+
+.daily-cal-remaining-bars {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.remain-dot {
+  display: inline-block;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.remain-dot.protein {
+  width: 32px;
+  background: var(--green);
+}
+
+.remain-dot.carbs {
+  width: 24px;
+  background: #2a7fa5;
+}
+
+.remain-dot.fat {
+  width: 16px;
+  background: var(--coral);
+}
+
+.remain-kcal {
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--text-soft);
+}
+
+/* ============================================================ ACTIVITY CARD (DARK) */
+.activity-card {
+  padding: 20px;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.activity-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.activity-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+
+.activity-kcal {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: white;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.activity-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.activity-chart {
+  flex: 1;
+  min-height: 90px;
+}
+
+.activity-footer {
+  margin-top: 4px;
+}
+
+/* Override BarChart colors for dark background */
+.activity-card :deep(.chart-track) {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.activity-card :deep(.chart-label) {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* ============================================================ DONUT BUDGET */
+.calories-donut-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calories-donut-legend {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cal-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ============================================================ WATER CTA CARD */
+.water-cta-card {
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+  background: var(--surface-dark);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100px;
+}
+
+.water-cta-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #1a4a7a 0%, #0d2a52 100%);
+  opacity: 0.9;
+}
+
+.water-cta-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.water-cta-left {
+  flex: 1;
+}
+
+.water-cta-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: white;
+  line-height: 1.2;
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+}
+
+.water-cta-time {
+  color: rgba(255, 255, 255, 0.55);
+  font-weight: 600;
+}
+
+.water-cta-ring {
+  flex-shrink: 0;
+}
+
+.water-cta-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-pill);
+  padding: 7px 16px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: white;
+  text-decoration: none;
+  transition: background 0.15s;
+  align-self: flex-start;
+}
+
+.water-cta-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  color: white;
+  text-decoration: none;
+}
+
+/* ============================================================ INSIGHT MINI */
+.insight-mini-card {
+  border-left: 3px solid var(--green);
+}
+
+.insight-mini-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.insight-mini-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--green-light);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* ============================================================ RESPONSIVE */
+@media (max-width: 1100px) {
+  .dash-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dash-col-right {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 820px) {
+  .dash-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-col-right {
+    grid-column: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hero-mascot-float {
+    display: none;
+  }
 }
 </style>

@@ -166,14 +166,25 @@ onUnmounted(() => {
       <header class="topbar">
         <div class="topbar-greeting">
           <div class="hello">{{ greeting }}</div>
-          <h1>{{ auth.displayName }}</h1>
-          <div class="topbar-date">{{ todayLabel }}</div>
+          <h1>{{ auth.displayName }}<span style="color:var(--green);">,</span></h1>
+        </div>
+
+        <div class="topbar-search">
+          <div class="search-pill">
+            <AppIcon name="search" :size="16" />
+            <input type="search" :placeholder="t('search_meal') || 'Search...'" readonly />
+          </div>
         </div>
 
         <div class="topbar-right">
           <div class="notif-wrap" @click.stop>
-            <button type="button" class="icon-bubble" :aria-label="t('settings_notifications')" @click="notifOpen = !notifOpen; menuOpen = false">
-              <AppIcon name="bell" :size="19" />
+            <button
+              type="button"
+              class="icon-bubble bell-btn"
+              :aria-label="t('settings_notifications')"
+              @click="notifOpen = !notifOpen; menuOpen = false"
+            >
+              <AppIcon name="bell" :size="18" />
               <span v-if="hasNotif" class="dot" />
             </button>
             <div v-if="notifOpen" class="popover">
