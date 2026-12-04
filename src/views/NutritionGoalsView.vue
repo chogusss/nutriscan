@@ -149,55 +149,58 @@ onMounted(load)
       </span>
     </div>
 
-    <!-- Goal progress -->
-    <section>
-      <div class="grid grid-4">
-        <div v-for="c in cards" :key="c.key" class="card goal-card">
-          <div class="card-body ring-card">
-            <DonutChart
-              :segments="ring(c.value, c.target, c.color)"
-              :size="122"
-              :thickness="12"
-              :center-value="`${percent(c.value, c.target)}%`"
-            />
-            <div class="goal-meta">
-              <span class="nutri-icon" :class="c.key === 'carbs' ? 'carbs' : c.key">
-                <AppIcon :name="c.icon" :size="16" />
-              </span>
-              <div>
-                <div class="goal-label">{{ c.label }}</div>
-                <div class="goal-value">
-                  {{ Math.round(c.value) }}<span class="muted"> / {{ Math.round(num(c.target)) }} {{ c.unit }}</span>
-                </div>
-              </div>
-            </div>
+    <!-- Goal progress rings -->
+    <div class="grid grid-4">
+      <div v-for="c in cards" :key="c.key" class="goal-ring-card">
+        <div class="goal-ring-top">
+          <div class="nutri-icon" :class="c.key === 'carbs' ? 'carbs' : c.key">
+            <AppIcon :name="c.icon" :size="17" />
+          </div>
+          <span class="goal-ring-pct" :style="{ color: c.color }">
+            {{ percent(c.value, c.target) }}%
+          </span>
+        </div>
+        <div class="goal-ring-chart">
+          <DonutChart
+            :segments="ring(c.value, c.target, c.color)"
+            :size="100"
+            :thickness="10"
+            :center-value="`${percent(c.value, c.target)}%`"
+          />
+        </div>
+        <div class="goal-ring-label">{{ c.label }}</div>
+        <div class="goal-ring-val">
+          {{ Math.round(c.value) }}<span class="muted"> / {{ Math.round(num(c.target)) }}{{ c.unit }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Water goal banner -->
+    <div class="water-goal-banner">
+      <div class="water-goal-left">
+        <div class="water-goal-icon">
+          <AppIcon name="droplet" :size="20" />
+        </div>
+        <div>
+          <div class="water-goal-name">{{ t('nav_water') }}</div>
+          <div class="water-goal-val">
+            {{ Math.round(consumed.water).toLocaleString() }}
+            <span class="muted"> / {{ Math.round(num(goals.daily_water_ml)).toLocaleString() }} ml</span>
           </div>
         </div>
       </div>
-
-      <!-- Water goal -->
-      <div class="card water-goal">
-        <div class="card-body">
-          <div class="spread" style="margin-bottom: 10px">
-            <div class="goal-meta">
-              <span class="nutri-icon water"><AppIcon name="droplet" :size="16" /></span>
-              <div>
-                <div class="goal-label">{{ t('nav_water') }}</div>
-                <div class="goal-value">
-                  {{ Math.round(consumed.water) }}<span class="muted"> / {{ Math.round(num(goals.daily_water_ml)) }} ml</span>
-                </div>
-              </div>
-            </div>
-            <strong class="goal-percent">{{ waterPercent }}%</strong>
-          </div>
-          <div class="progress" style="height: 12px">
-            <div class="progress-bar" :style="{ width: `${Math.min(100, waterPercent)}%`, background: COLORS.water }" />
-          </div>
+      <div class="water-goal-right">
+        <span class="water-goal-pct">{{ waterPercent }}%</span>
+        <div class="progress" style="width:140px; height:8px">
+          <div
+            class="progress-bar"
+            :style="{ width: `${Math.min(100, waterPercent)}%`, background: '#2a7fa5' }"
+          />
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- Update goals -->
+    <!-- Edit goals form -->
     <section class="card">
       <div class="card-header">
         <span class="card-title">{{ t('update_goals') }}</span>
@@ -227,8 +230,14 @@ onMounted(load)
             <input v-model.number="goals.daily_water_ml" type="number" min="0" step="100" class="input" />
           </div>
         </div>
-        <button type="button" class="btn btn-primary" style="align-self: flex-start" :disabled="saving" @click="save">
-          <AppIcon name="check" :size="16" />
+        <button
+          type="button"
+          class="btn btn-primary"
+          style="align-self: flex-start"
+          :disabled="saving"
+          @click="save"
+        >
+          <AppIcon name="check" :size="15" />
           {{ saving ? t('loading') : t('update_goals') }}
         </button>
       </div>
@@ -237,50 +246,126 @@ onMounted(load)
 </template>
 
 <style scoped>
-.goal-card .ring-card {
-  gap: 10px;
+/* Goal ring cards */
+.goal-ring-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: var(--shadow-xs);
+  text-align: center;
+  transition: transform 0.2s, box-shadow 0.2s;
 }
 
-.goal-meta {
+.goal-ring-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.goal-ring-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  width: 100%;
 }
 
-.goal-label {
+.goal-ring-pct {
   font-size: 0.8rem;
+  font-weight: 800;
+  background: var(--surface-2);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.goal-ring-chart { margin: 4px 0; }
+
+.goal-ring-label {
+  font-size: 0.75rem;
   font-weight: 700;
-  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
 }
 
-.goal-value {
-  font-size: 0.88rem;
+.goal-ring-val {
+  font-family: var(--font-display);
+  font-size: 1rem;
   font-weight: 800;
   color: var(--text);
+  line-height: 1.2;
 }
 
-.goal-value .muted {
+.goal-ring-val .muted {
+  font-size: 0.75rem;
   font-weight: 600;
-  font-size: 0.78rem;
 }
 
-.goal-percent {
-  font-size: 1.05rem;
+/* Water goal banner */
+.water-goal-banner {
+  background: linear-gradient(135deg, #d8eef9 0%, #e8f4fd 100%);
+  border: 1px solid #b0d8ee;
+  border-radius: 18px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+[data-theme='dark'] .water-goal-banner {
+  background: linear-gradient(135deg, #0e2535 0%, #142a40 100%);
+  border-color: #1a3a50;
+}
+
+.water-goal-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.water-goal-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: #2a7fa5;
+  color: white;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(42, 127, 165, 0.3);
+}
+
+.water-goal-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.water-goal-val {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
   font-weight: 800;
-  color: var(--green);
+  color: var(--text);
+  line-height: 1;
 }
 
-.water-goal {
-  margin-top: 20px;
+.water-goal-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.nutri-icon.water {
-  background: #e8f4fd;
-  color: #3a8fc4;
-}
-
-:global([data-theme='dark']) .nutri-icon.water {
-  background: #1a2a3a;
-  color: #6ab4e0;
+.water-goal-pct {
+  font-weight: 800;
+  font-size: 1.1rem;
+  color: #2a7fa5;
+  min-width: 44px;
+  text-align: right;
 }
 </style>

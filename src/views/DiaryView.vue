@@ -16,6 +16,7 @@ import { formatDateLong, formatTime, toLocalInputValue } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
 import AppModal from '@/components/AppModal.vue'
 import Mascot from '@/components/Mascot.vue'
+import { RouterLink } from 'vue-router'
 
 const { t, lang } = useI18n()
 const auth = useAuthStore()
@@ -181,91 +182,125 @@ onMounted(load)
       </div>
     </div>
 
-    <!-- Daily summary -->
-    <div class="grid grid-4">
-      <div class="stat">
-        <div class="stat-label">{{ t('calories') }}</div>
-        <div class="stat-value">{{ Math.round(totals.calories) }} <small>kcal</small></div>
+    <!-- Daily totals — colored blocks like ref 1 -->
+    <div class="diary-totals-row">
+      <div class="diary-total-card calories">
+        <div class="diary-total-icon"><AppIcon name="flame" :size="18" /></div>
+        <div class="diary-total-val">{{ Math.round(totals.calories) }}</div>
+        <div class="diary-total-unit">kcal</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('protein') }}</div>
-        <div class="stat-value">{{ Math.round(totals.protein) }} <small>g</small></div>
+      <div class="diary-total-card protein">
+        <div class="diary-total-icon"><AppIcon name="heart" :size="18" /></div>
+        <div class="diary-total-val">{{ Math.round(totals.protein) }}</div>
+        <div class="diary-total-unit">{{ t('protein') }}</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('carbohydrates') }}</div>
-        <div class="stat-value">{{ Math.round(totals.carbohydrates) }} <small>g</small></div>
+      <div class="diary-total-card carbs">
+        <div class="diary-total-icon"><AppIcon name="apple" :size="18" /></div>
+        <div class="diary-total-val">{{ Math.round(totals.carbohydrates) }}</div>
+        <div class="diary-total-unit">{{ t('carbohydrates') }}</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('fat') }}</div>
-        <div class="stat-value">{{ Math.round(totals.fat) }} <small>g</small></div>
+      <div class="diary-total-card fat">
+        <div class="diary-total-icon"><AppIcon name="droplet" :size="18" /></div>
+        <div class="diary-total-val">{{ Math.round(totals.fat) }}</div>
+        <div class="diary-total-unit">{{ t('fat') }}</div>
       </div>
     </div>
 
     <!-- Filters -->
     <section class="card">
-      <div class="card-body history-toolbar">
-        <div class="search-pill">
-          <AppIcon name="search" :size="16" />
-          <input v-model="search" type="search" :placeholder="t('search_meal')" />
-        </div>
-        <div class="chip-row">
-          <button type="button" class="chip" :class="{ active: mealFilter === 'all' }" @click="mealFilter = 'all'">
-            {{ t('all') }}
-          </button>
-          <button
-            v-for="m in mealOptions"
-            :key="m"
-            type="button"
-            class="chip"
-            :class="{ active: mealFilter === m }"
-            @click="mealFilter = m"
-          >
-            {{ t(`meal_${m}`) }}
-          </button>
+      <div class="card-body" style="padding: 14px 16px">
+        <div class="diary-toolbar">
+          <div class="search-pill" style="flex:1">
+            <AppIcon name="search" :size="16" />
+            <input v-model="search" type="search" :placeholder="t('search_meal')" />
+          </div>
+          <div class="chip-row">
+            <button type="button" class="chip" :class="{ active: mealFilter === 'all' }" @click="mealFilter = 'all'">
+              {{ t('all') }}
+            </button>
+            <button
+              v-for="m in mealOptions"
+              :key="m"
+              type="button"
+              class="chip"
+              :class="{ active: mealFilter === m }"
+              @click="mealFilter = m"
+            >
+              {{ t(`meal_${m}`) }}
+            </button>
+          </div>
         </div>
       </div>
     </section>
 
-    <div v-if="loading" class="card"><div class="empty">{{ t('loading') }}</div></div>
+    <!-- Loading -->
+    <div v-if="loading" class="card">
+      <div class="card-body stack-sm">
+        <div class="skeleton" style="height:60px; border-radius:14px" />
+        <div class="skeleton" style="height:60px; border-radius:14px" />
+        <div class="skeleton" style="height:60px; border-radius:14px" />
+      </div>
+    </div>
 
+    <!-- Empty -->
     <section v-else-if="filtered.length === 0" class="card">
-      <div class="empty">
-        <Mascot mood="wink" :size="140" />
+      <div class="empty" style="padding: 48px 20px">
+        <Mascot mood="wink" :size="120" />
         <p>{{ logs.length === 0 ? t('no_entries') : t('history_empty') }}</p>
+        <RouterLink :to="{ name: 'scan' }" class="btn btn-primary btn-sm">
+          <AppIcon name="scan" :size="14" /> {{ t('scan_your_food') }}
+        </RouterLink>
       </div>
     </section>
 
+    <!-- Meal groups -->
     <template v-else>
       <section v-for="group in grouped" :key="group.type" class="card">
         <div class="card-header">
-          <span class="card-title">{{ t(`meal_${group.type}`) }}</span>
-          <span class="badge">{{ mealCalories(group.items) }} kcal</span>
+          <div class="inline" style="gap:10px">
+            <div class="diary-meal-badge" :class="group.type">
+              <AppIcon name="utensils" :size="14" />
+            </div>
+            <span class="card-title">{{ t(`meal_${group.type}`) }}</span>
+          </div>
+          <span class="badge badge-accent">{{ mealCalories(group.items) }} kcal</span>
         </div>
         <div class="row-list">
           <div v-for="row in group.items" :key="row.id" class="row">
-            <div class="thumb">
-              <img v-if="thumb(row)" :src="thumb(row)" :alt="row.food_name" class="thumb-img" />
-              <AppIcon v-else name="utensils" :size="17" />
+            <div class="diary-thumb">
+              <img v-if="thumb(row)" :src="thumb(row)" :alt="row.food_name" />
+              <AppIcon v-else name="utensils" :size="16" />
             </div>
             <div class="row-main">
               <div class="row-title">
                 {{ row.food_name }}
-                <span v-if="row.is_ai_estimate" class="badge badge-accent" style="margin-left: 5px">{{ t('ai_estimate_badge') }}</span>
+                <span v-if="row.is_ai_estimate" class="badge badge-accent" style="margin-left:5px; font-size:0.62rem">AI</span>
               </div>
               <div class="row-sub">
-                {{ formatTime(row.logged_at, lang) }} · {{ row.portion }} {{ row.portion_unit }} · P {{ Math.round(num(row.protein)) }}g · C {{ Math.round(num(row.carbohydrates)) }}g · F {{ Math.round(num(row.fat)) }}g
+                {{ formatTime(row.logged_at, lang) }} · {{ row.portion }} {{ row.portion_unit }}
+                · P {{ Math.round(num(row.protein)) }}g
+                · C {{ Math.round(num(row.carbohydrates)) }}g
+                · F {{ Math.round(num(row.fat)) }}g
               </div>
             </div>
-            <div class="row-meta">{{ Math.round(num(row.calories)) }} <small class="muted">kcal</small></div>
+            <div class="row-meta">
+              {{ Math.round(num(row.calories)) }}
+              <small class="muted"> kcal</small>
+            </div>
             <div class="row-actions">
-              <button type="button" class="btn btn-soft btn-sm" @click="openEdit(row)"><AppIcon name="edit" :size="14" /></button>
-              <button type="button" class="btn btn-danger btn-sm" @click="remove(row)"><AppIcon name="trash" :size="14" /></button>
+              <button type="button" class="btn btn-soft btn-sm" @click="openEdit(row)">
+                <AppIcon name="edit" :size="13" />
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" @click="remove(row)">
+                <AppIcon name="trash" :size="13" />
+              </button>
             </div>
           </div>
         </div>
       </section>
     </template>
 
+    <!-- Modal -->
     <AppModal v-model="modalOpen" :title="editing ? t('edit') : t('diary_add_manual')" max-width="560px">
       <div class="field">
         <label class="field-label">{{ t('food_name') }}</label>
@@ -324,45 +359,143 @@ onMounted(load)
         </div>
       </div>
       <div class="field" style="margin-top: 14px; margin-bottom: 0">
-        <label class="field-label">{{ t('description') }} <span class="muted">({{ t('optional') }})</span></label>
+        <label class="field-label">
+          {{ t('description') }} <span class="muted">({{ t('optional') }})</span>
+        </label>
         <textarea v-model="form.description" class="textarea" />
       </div>
       <template #footer>
         <button type="button" class="btn btn-secondary" @click="modalOpen = false">{{ t('cancel') }}</button>
-        <button type="button" class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? t('loading') : t('save') }}</button>
+        <button type="button" class="btn btn-primary" :disabled="saving" @click="save">
+          {{ saving ? t('loading') : t('save') }}
+        </button>
       </template>
     </AppModal>
   </div>
 </template>
 
 <style scoped>
-.history-toolbar {
+/* Daily totals row */
+.diary-totals-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.diary-total-card {
+  border-radius: 16px;
+  padding: 16px 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: flex-start;
+  gap: 4px;
+  border: 1px solid transparent;
+  transition: transform 0.2s;
 }
+
+.diary-total-card:hover { transform: translateY(-2px); }
+
+.diary-total-card.calories { background: #fff0ee; border-color: #ffd8d4; }
+.diary-total-card.protein  { background: var(--green-light); border-color: var(--green-muted); }
+.diary-total-card.carbs    { background: #d8f0f7; border-color: #b0daea; }
+.diary-total-card.fat      { background: #d8f5e8; border-color: #a8e0c0; }
+
+[data-theme='dark'] .diary-total-card.calories { background: #3a1e1b; border-color: #5a2a26; }
+[data-theme='dark'] .diary-total-card.carbs    { background: #0e2535; border-color: #1a3a50; }
+[data-theme='dark'] .diary-total-card.fat      { background: #0e2a1a; border-color: #1a4028; }
+
+.diary-total-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+
+.diary-total-card.calories .diary-total-icon { background: #ffd8d4; color: #d95a4a; }
+.diary-total-card.protein  .diary-total-icon { background: var(--green-muted); color: var(--forest); }
+.diary-total-card.carbs    .diary-total-icon { background: #b0daea; color: #2a7fa5; }
+.diary-total-card.fat      .diary-total-icon { background: #a8e0c0; color: #1f9456; }
+
+.diary-total-val {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.diary-total-unit {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Meal badge icons */
+.diary-meal-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.diary-meal-badge.breakfast { background: #fef4d7; color: #c78a1a; }
+.diary-meal-badge.lunch     { background: var(--green-light); color: var(--green); }
+.diary-meal-badge.dinner    { background: #f0eef9; color: #5a4ab5; }
+.diary-meal-badge.snack     { background: #fff0ee; color: #d95a4a; }
+
+/* Food thumbnail */
+.diary-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.diary-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Toolbar */
+.diary-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .chip-row {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-.thumb img,
-.thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: inherit;
-  display: block;
-}
+
+/* Macro inputs grid */
 .macro-inputs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-top: 12px;
 }
+
+@media (max-width: 820px) {
+  .diary-totals-row { grid-template-columns: repeat(2, 1fr); }
+}
+
 @media (max-width: 560px) {
-  .macro-inputs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .macro-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

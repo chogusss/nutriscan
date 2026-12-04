@@ -108,73 +108,129 @@ onMounted(load)
       </div>
     </div>
 
+    <!-- Stat cards row -->
     <div class="grid grid-4">
-      <div class="stat">
-        <div class="stat-label">{{ t('avg_calories') }}</div>
-        <div class="stat-value">{{ stats.avgCalories.toLocaleString() }} <small>kcal</small></div>
+      <div class="report-stat-card">
+        <div class="report-stat-icon calories">
+          <AppIcon name="flame" :size="18" />
+        </div>
+        <div class="report-stat-label">{{ t('avg_calories') }}</div>
+        <div class="report-stat-value">{{ stats.avgCalories.toLocaleString() }}</div>
+        <div class="report-stat-unit">kcal / day</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('avg_protein') }}</div>
-        <div class="stat-value">{{ stats.avgProtein }} <small>g</small></div>
+      <div class="report-stat-card">
+        <div class="report-stat-icon protein">
+          <AppIcon name="heart" :size="18" />
+        </div>
+        <div class="report-stat-label">{{ t('avg_protein') }}</div>
+        <div class="report-stat-value">{{ stats.avgProtein }}</div>
+        <div class="report-stat-unit">g / day</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('avg_water') }}</div>
-        <div class="stat-value">{{ stats.avgWater.toLocaleString() }} <small>ml</small></div>
+      <div class="report-stat-card">
+        <div class="report-stat-icon water">
+          <AppIcon name="droplet" :size="18" />
+        </div>
+        <div class="report-stat-label">{{ t('avg_water') }}</div>
+        <div class="report-stat-value">{{ stats.avgWater.toLocaleString() }}</div>
+        <div class="report-stat-unit">ml / day</div>
       </div>
-      <div class="stat">
-        <div class="stat-label">{{ t('days_logged') }}</div>
-        <div class="stat-value">{{ stats.loggedDays }} <small>/ {{ range }}</small></div>
+      <div class="report-stat-card">
+        <div class="report-stat-icon logged">
+          <AppIcon name="calendar" :size="18" />
+        </div>
+        <div class="report-stat-label">{{ t('days_logged') }}</div>
+        <div class="report-stat-value">{{ stats.loggedDays }}</div>
+        <div class="report-stat-unit">/ {{ range }} days</div>
       </div>
     </div>
 
+    <!-- Macro averages -->
     <section class="card">
       <div class="card-header">
         <span class="card-title">{{ t('nutrition_trends') }}</span>
-      </div>
-      <div class="card-body stack">
-        <MacroBar
-          :label="t('protein_progress')"
-          :value="stats.avgProtein"
-          :target="num(goals?.daily_protein)"
-          color="#315C4B"
-        />
-        <MacroBar
-          :label="t('carbs_progress')"
-          :value="stats.avgCarbs"
-          :target="num(goals?.daily_carbs)"
-          color="#A8C9B5"
-        />
-        <MacroBar
-          :label="t('fat_progress')"
-          :value="stats.avgFat"
-          :target="num(goals?.daily_fat)"
-          color="#E98578"
-        />
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <span class="card-title">{{ t('calorie_trend') }}</span>
-        <span class="badge">{{ t('target') }} {{ calTarget.toLocaleString() }} kcal</span>
+        <span class="badge badge-accent">{{ t('avg_label') || 'Average' }}</span>
       </div>
       <div class="card-body">
-        <BarChart :points="caloriePoints" :target="calTarget" />
+        <div class="report-macro-grid">
+          <div class="report-macro-item">
+            <div class="recap-block carbs" style="width:48px; height:48px; border-radius:13px; font-size:0.82rem">
+              {{ stats.avgCarbs }}g
+            </div>
+            <div class="report-macro-info">
+              <div class="report-macro-name">{{ t('carbohydrates') }}</div>
+              <div class="progress-dark" style="max-width:200px; margin-top:6px">
+                <div
+                  class="progress-dark-bar"
+                  :style="{ width: `${Math.min(100, num(goals?.daily_carbs) > 0 ? Math.round(stats.avgCarbs / num(goals?.daily_carbs) * 100) : 0)}%` }"
+                />
+              </div>
+              <div class="text-xs muted" style="margin-top:4px">
+                {{ t('target') }} {{ num(goals?.daily_carbs, 250) }}g
+              </div>
+            </div>
+          </div>
+          <div class="report-macro-item">
+            <div class="recap-block protein" style="width:48px; height:48px; border-radius:13px; font-size:0.82rem">
+              {{ stats.avgProtein }}g
+            </div>
+            <div class="report-macro-info">
+              <div class="report-macro-name">{{ t('protein') }}</div>
+              <div class="progress-dark" style="max-width:200px; margin-top:6px">
+                <div
+                  class="progress-dark-bar"
+                  :style="{ width: `${Math.min(100, num(goals?.daily_protein) > 0 ? Math.round(stats.avgProtein / num(goals?.daily_protein) * 100) : 0)}%` }"
+                />
+              </div>
+              <div class="text-xs muted" style="margin-top:4px">
+                {{ t('target') }} {{ num(goals?.daily_protein, 100) }}g
+              </div>
+            </div>
+          </div>
+          <div class="report-macro-item">
+            <div class="recap-block fat" style="width:48px; height:48px; border-radius:13px; font-size:0.82rem">
+              {{ stats.avgFat }}g
+            </div>
+            <div class="report-macro-info">
+              <div class="report-macro-name">{{ t('fat') }}</div>
+              <div class="progress-dark" style="max-width:200px; margin-top:6px">
+                <div
+                  class="progress-dark-bar"
+                  :style="{ width: `${Math.min(100, num(goals?.daily_fat) > 0 ? Math.round(stats.avgFat / num(goals?.daily_fat) * 100) : 0)}%` }"
+                />
+              </div>
+              <div class="text-xs muted" style="margin-top:4px">
+                {{ t('target') }} {{ num(goals?.daily_fat, 65) }}g
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
+    <!-- Charts -->
+    <div class="grid grid-2" style="align-items: start">
+      <div class="card-dark" style="border-radius:20px; padding:20px">
+        <div class="activity-title" style="margin-bottom:4px">{{ t('calorie_trend') }}</div>
+        <div class="activity-kcal" style="margin-bottom:12px">
+          {{ t('target') }} {{ calTarget.toLocaleString() }} kcal
+        </div>
+        <BarChart :points="caloriePoints" :target="calTarget" accent="rgba(167,218,186,0.85)" :height="110" />
+      </div>
+
+      <div class="card-dark" style="border-radius:20px; padding:20px">
+        <div class="activity-title" style="margin-bottom:4px">{{ t('water_trend') }}</div>
+        <div class="activity-kcal" style="margin-bottom:12px">
+          {{ t('target') }} {{ waterTarget.toLocaleString() }} ml
+        </div>
+        <BarChart :points="waterPoints" :target="waterTarget" accent="rgba(90,172,224,0.85)" :height="110" />
+      </div>
+    </div>
+
+    <!-- Summary table -->
     <section class="card">
       <div class="card-header">
-        <span class="card-title">{{ t('water_trend') }}</span>
-        <span class="badge">{{ t('target') }} {{ waterTarget.toLocaleString() }} ml</span>
+        <span class="card-title">{{ t('daily_summary_table') }}</span>
       </div>
-      <div class="card-body">
-        <BarChart :points="waterPoints" :target="waterTarget" accent="var(--accent)" />
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-header"><span class="card-title">{{ t('daily_summary_table') }}</span></div>
       <div class="table-scroll">
         <table class="table">
           <thead>
@@ -204,3 +260,95 @@ onMounted(load)
     </section>
   </div>
 </template>
+
+<style scoped>
+/* Stat cards */
+.report-stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.2s;
+}
+
+.report-stat-card:hover { transform: translateY(-2px); }
+
+.report-stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.report-stat-icon.calories { background: #fff0ee; color: #d95a4a; }
+.report-stat-icon.protein  { background: var(--green-light); color: var(--forest); }
+.report-stat-icon.water    { background: #d8eef9; color: #2a7fa5; }
+.report-stat-icon.logged   { background: #f0eef9; color: #5a4ab5; }
+
+[data-theme='dark'] .report-stat-icon.water  { background: #0e2535; color: #5aace0; }
+[data-theme='dark'] .report-stat-icon.logged { background: #1e1a35; color: #9080e0; }
+
+.report-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.report-stat-value {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.report-stat-unit {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Macro grid */
+.report-macro-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.report-macro-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.report-macro-item:last-child { border-bottom: none; }
+
+.report-macro-info { flex: 1; }
+
+.report-macro-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+/* Dark chart card overrides */
+:deep(.chart-track) {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+:deep(.chart-label) {
+  color: rgba(255, 255, 255, 0.4);
+}
+</style>
