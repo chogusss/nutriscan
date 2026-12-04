@@ -8,6 +8,8 @@ import { showError, showSuccess } from '@/lib/toast'
 import { toLocalInputValue } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
 import MacroBar from '@/components/MacroBar.vue'
+import DonutChart from '@/components/DonutChart.vue'
+import Mascot from '@/components/Mascot.vue'
 
 const props = defineProps({ id: { type: [String, Number], required: true } })
 
@@ -25,7 +27,7 @@ const saving = ref(false)
 
 const mealOptions = ['breakfast', 'lunch', 'dinner', 'snack']
 
-const COLORS = { protein: '#36A879', carbs: '#0A2A4D', fat: '#F5A623', fiber: '#2F80ED' }
+const COLORS = { protein: '#315C4B', carbs: '#A8C9B5', fat: '#E98578', fiber: '#5C9E86' }
 
 const imageUrl = computed(() => (scan.value?.image_path ? publicUrl(scan.value.image_path) : ''))
 const primaryFood = computed(() => foods.value[0] || null)
@@ -37,6 +39,21 @@ const totals = computed(() => {
   }
   return acc
 })
+
+const confidencePercent = computed(() => {
+  if (!primaryFood.value?.confidence) return null
+  return Math.round(num(primaryFood.value.confidence) * 100)
+})
+
+const calTargetPercent = computed(() =>
+  num(goals.value?.daily_calories) > 0 ? Math.round((totals.value.calories / num(goals.value.daily_calories)) * 100) : 0
+)
+
+const macroSegments = computed(() => [
+  { label: t('protein'), value: num(totals.value.protein), color: COLORS.protein },
+  { label: t('carbohydrates'), value: num(totals.value.carbohydrates), color: COLORS.carbs },
+  { label: t('fat'), value: num(totals.value.fat), color: COLORS.fat },
+])
 
 const insights = computed(() => {
   const list = []
@@ -148,28 +165,37 @@ onMounted(load)
         <h1>{{ t('scan_result_title') }}</h1>
       </div>
       <div class="inline">
-        <span class="badge badge-accent">{{ t('ai_estimate_badge') }}</span>
+        <span class="badge badge-accent">
+          <AppIcon name="sparkle" :size="12" /> {{ t('ai_estimate_badge') }}
+        </span>
         <span v-if="scan?.is_mock" class="badge badge-warn">{{ t('mock_mode_badge') }}</span>
       </div>
     </div>
 
     <div class="grid grid-2" style="align-items: start">
+      <!-- Main result card -->
       <section class="card">
-        <img v-if="imageUrl" :src="imageUrl" alt="food" style="width: 100%; max-height: 260px; object-fit: cover" />
-        <div v-else style="height: 200px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted)">
-          <AppIcon name="utensils" :size="40" />
+        <div class="result-hero">
+          <img v-if="imageUrl" :src="imageUrl" alt="food" class="result-photo" />
+          <div v-else class="result-photo result-photo-empty">
+            <AppIcon name="utensils" :size="42" />
+          </div>
         </div>
         <div class="card-body">
-          <h2>{{ primaryFood?.name }}</h2>
+          <h2 style="margin-bottom: 4px">{{ primaryFood?.name }}</h2>
           <p class="page-sub" style="margin-bottom: 16px">
+            <span class="badge" style="margin-right: 6px">{{ t('estimated_portion') }}</span>
             {{ primaryFood?.portion }} {{ primaryFood?.portion_unit }}
-            <template v-if="primaryFood?.confidence"> · Confidence {{ Math.round(num(primaryFood.confidence) * 100) }}%</template>
+            <template v-if="confidencePercent !== null">
+              · {{ t('scan_confidence') }} {{ confidencePercent }}%
+            </template>
             <template v-if="auth.isAdmin && scan?.model_used"> · {{ scan.model_used }}</template>
           </p>
 
           <div class="calorie-pill">
             <span class="text-xs strong muted" style="text-transform: uppercase">{{ t('calories') }}</span>
             <div class="calorie-big">{{ Math.round(totals.calories) }} <small>kcal</small></div>
+            <span class="page-sub" style="margin: 0">{{ calTargetPercent }}% {{ t('calorie_target') }}</span>
           </div>
 
           <div class="divider" />
@@ -183,20 +209,46 @@ onMounted(load)
         </div>
       </section>
 
+      <!-- Side stats -->
       <section class="stack">
+        <div class="card">
+          <div class="card-header"><span class="card-title">{{ t('nutrition_breakdown') }}</span></div>
+          <div class="card-body">
+            <div class="breakdown">
+              <DonutChart
+                :segments="macroSegments"
+                :size="132"
+                :center-value="Math.round(totals.calories)"
+                center-label="kcal"
+              />
+              <div class="donut-legend">
+                <div v-for="seg in macroSegments" :key="seg.label" class="legend-row">
+                  <span class="legend-dot" :style="{ background: seg.color }" />
+                  <span class="legend-name">{{ seg.label }}</span>
+                  <strong class="legend-val">{{ Math.round(seg.value) }} g</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header"><span class="card-title">{{ t('nutrition_facts') }}</span></div>
           <div class="card-body stack-sm text-sm">
             <div class="spread"><span>{{ t('sugar') }}</span><strong>{{ Math.round(totals.sugar) }} g</strong></div>
             <div class="spread"><span>{{ t('sodium') }}</span><strong>{{ Math.round(totals.sodium) }} mg</strong></div>
-            <div class="spread"><span>% {{ t('calorie_target') }}</span><strong>{{ num(goals?.daily_calories) > 0 ? Math.round((totals.calories / num(goals.daily_calories)) * 100) : 0 }}%</strong></div>
+            <div class="spread"><span>{{ t('fiber') }}</span><strong>{{ Math.round(totals.fiber) }} g</strong></div>
+            <div class="spread"><span>% {{ t('calorie_target') }}</span><strong>{{ calTargetPercent }}%</strong></div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header"><span class="card-title">{{ t('health_insights') }}</span></div>
           <div class="card-body">
-            <p v-if="primaryFood?.description" class="text-sm">{{ primaryFood.description }}</p>
+            <div class="insight-box">
+              <Mascot mood="wink" :size="62" />
+              <p v-if="primaryFood?.description" class="text-sm" style="margin: 0">{{ primaryFood.description }}</p>
+            </div>
             <ul class="insights">
               <li v-for="(item, i) in insights" :key="i">{{ item }}</li>
             </ul>
@@ -217,9 +269,13 @@ onMounted(load)
           <div class="spread" style="margin-bottom: 10px">
             <strong>
               Item #{{ idx + 1 }}
-              <span v-if="f.confidence" class="badge badge-accent" style="margin-left: 4px">Confidence {{ Math.round(num(f.confidence) * 100) }}%</span>
+              <span v-if="f.confidence" class="badge badge-accent" style="margin-left: 4px">
+                {{ t('scan_confidence') }} {{ Math.round(num(f.confidence) * 100) }}%
+              </span>
             </strong>
-            <button type="button" class="btn btn-danger btn-sm" @click="removeFood(idx)">{{ t('delete') }}</button>
+            <button type="button" class="btn btn-danger btn-sm" @click="removeFood(idx)">
+              <AppIcon name="trash" :size="13" /> {{ t('delete') }}
+            </button>
           </div>
           <div class="form-row">
             <div class="field" style="margin: 0">
@@ -228,7 +284,7 @@ onMounted(load)
             </div>
             <div class="form-row" style="gap: 10px">
               <div class="field" style="margin: 0">
-                <label class="field-label">{{ t('portion') }}</label>
+                <label class="field-label">{{ t('edit_portion') }}</label>
                 <input v-model.number="f.portion" type="number" min="1" class="input" />
               </div>
               <div class="field" style="margin: 0">
@@ -278,13 +334,17 @@ onMounted(load)
           </div>
         </div>
 
+        <div class="alert">
+          <AppIcon name="info" :size="15" /> {{ t('scan_disclaimer') }}
+        </div>
+
         <div class="inline">
           <button type="button" class="btn btn-primary" style="flex: 2; min-width: 220px" :disabled="saving" @click="save">
             <AppIcon name="check" :size="16" />
             {{ saving ? t('loading') : t('scan_save_to_diary') }}
           </button>
           <button type="button" class="btn btn-secondary" style="flex: 1" @click="router.push({ name: 'scan' })">
-            {{ t('scan_another_food') }}
+            <AppIcon name="refresh" :size="15" /> {{ t('analysis_another') }}
           </button>
         </div>
       </div>
@@ -293,26 +353,89 @@ onMounted(load)
 </template>
 
 <style scoped>
+.result-hero {
+  border-radius: var(--radius) var(--radius) 0 0;
+  overflow: hidden;
+}
+.result-photo {
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+  display: block;
+}
+.result-photo-empty {
+  height: 220px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--muted);
+}
 .calorie-pill {
   background: var(--surface-2);
   border-radius: var(--radius);
-  padding: 12px 16px;
+  padding: 14px 16px;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .calorie-big {
-  font-size: 2rem;
+  font-size: 2.1rem;
   font-weight: 800;
   color: var(--primary);
   line-height: 1.1;
 }
 .calorie-big small {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 700;
+}
+.breakdown {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: var(--text);
+}
+.donut-legend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.legend-name {
+  color: var(--muted);
+}
+.legend-val {
+  margin-left: auto;
+}
+.insight-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--mint);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.insight-box svg {
+  flex: none;
 }
 .insights {
   margin: 0;
   padding-left: 18px;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -331,6 +454,9 @@ onMounted(load)
 @media (max-width: 560px) {
   .macro-inputs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .breakdown {
+    flex-direction: column;
   }
 }
 </style>

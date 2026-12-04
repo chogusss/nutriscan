@@ -6,6 +6,7 @@ import { foodTotalsByDay, getGoals, localYmd, num, todayYmd, waterTotalsByDay } 
 import { showError } from '@/lib/toast'
 import { addDays, formatDayLabel, ymdToDate } from '@/lib/datetime'
 import BarChart from '@/components/BarChart.vue'
+import MacroBar from '@/components/MacroBar.vue'
 
 const { t, lang } = useI18n()
 const auth = useAuthStore()
@@ -49,6 +50,8 @@ const stats = computed(() => {
   return {
     avgCalories: Math.round(sum('calories') / divisor),
     avgProtein: Math.round(sum('protein') / divisor),
+    avgCarbs: Math.round(sum('carbohydrates') / divisor),
+    avgFat: Math.round(sum('fat') / divisor),
     avgWater: Math.round(sum('water') / divisor),
     loggedDays,
   }
@@ -123,6 +126,32 @@ onMounted(load)
         <div class="stat-value">{{ stats.loggedDays }} <small>/ {{ range }}</small></div>
       </div>
     </div>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">{{ t('nutrition_trends') }}</span>
+      </div>
+      <div class="card-body stack">
+        <MacroBar
+          :label="t('protein_progress')"
+          :value="stats.avgProtein"
+          :target="num(goals?.daily_protein)"
+          color="#315C4B"
+        />
+        <MacroBar
+          :label="t('carbs_progress')"
+          :value="stats.avgCarbs"
+          :target="num(goals?.daily_carbs)"
+          color="#A8C9B5"
+        />
+        <MacroBar
+          :label="t('fat_progress')"
+          :value="stats.avgFat"
+          :target="num(goals?.daily_fat)"
+          color="#E98578"
+        />
+      </div>
+    </section>
 
     <section class="card">
       <div class="card-header">

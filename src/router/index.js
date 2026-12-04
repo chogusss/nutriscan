@@ -21,6 +21,18 @@ const routes = [
     meta: { public: true, guestOnly: true },
   },
   {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('@/views/ForgotPasswordView.vue'),
+    meta: { public: true, guestOnly: true },
+  },
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: () => import('@/views/ResetPasswordView.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/app',
     component: () => import('@/components/AppShell.vue'),
     meta: { requiresAuth: true },
@@ -36,6 +48,7 @@ const routes = [
       { path: 'diary', name: 'diary', component: () => import('@/views/DiaryView.vue') },
       { path: 'water', name: 'water', component: () => import('@/views/WaterView.vue') },
       { path: 'report', name: 'report', component: () => import('@/views/ReportView.vue') },
+      { path: 'goals', name: 'nutrition-goals', component: () => import('@/views/NutritionGoalsView.vue') },
       { path: 'profile', name: 'profile', component: () => import('@/views/ProfileView.vue') },
       { path: 'settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
     ],

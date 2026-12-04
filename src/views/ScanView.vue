@@ -1,18 +1,20 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { createFoodScan, recordActivity, uploadImage } from '@/services/data'
 import { apiRequest } from '@/lib/api'
 import { showError } from '@/lib/toast'
 import AppIcon from '@/components/AppIcon.vue'
+import Mascot from '@/components/Mascot.vue'
 
 const { t, lang } = useI18n()
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
 
-const tab = ref('photo') // photo | text
+const tab = ref(route.query.mode === 'text' ? 'text' : 'photo') // photo | text
 const previewUrl = ref('')
 const file = ref(null)
 const note = ref('')
@@ -22,28 +24,98 @@ const analyzing = ref(false)
 
 const fileInput = ref(null)
 const cameraInput = ref(null)
+const videoEl = ref(null)
+
+const cameraActive = ref(false)
+const cameraError = ref('')
+let stream = null
 
 const canAnalyze = computed(() => (tab.value === 'photo' ? !!file.value : textInput.value.trim().length >= 3))
+
+function setTab(next) {
+  if (tab.value === next) return
+  if (next === 'text') stopCamera()
+  tab.value = next
+}
 
 function pickFile(event) {
   const selected = event.target.files?.[0]
   if (selected) setFile(selected)
+  event.target.value = ''
 }
 
 function setFile(selected) {
   if (!selected.type.startsWith('image/')) {
-    showError('Please choose an image file.')
+    showError(t('scan_no_image'))
     return
   }
+  stopCamera()
   file.value = selected
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = URL.createObjectURL(selected)
+}
+
+function retake() {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+  previewUrl.value = ''
+  file.value = null
 }
 
 function onDrop(event) {
   dragOver.value = false
   const dropped = event.dataTransfer?.files?.[0]
   if (dropped) setFile(dropped)
+}
+
+async function startCamera() {
+  cameraError.value = ''
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraError.value = t('camera_unsupported')
+    return
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false,
+    })
+    cameraActive.value = true
+    await nextTick()
+    if (videoEl.value) {
+      videoEl.value.srcObject = stream
+      await videoEl.value.play().catch(() => {})
+    }
+  } catch {
+    cameraError.value = t('camera_error')
+    stopCamera()
+  }
+}
+
+function stopCamera() {
+  cameraActive.value = false
+  if (stream) {
+    for (const track of stream.getTracks()) track.stop()
+    stream = null
+  }
+}
+
+function capturePhoto() {
+  const video = videoEl.value
+  if (!video) return
+  const canvas = document.createElement('canvas')
+  canvas.width = video.videoWidth || 720
+  canvas.height = video.videoHeight || 540
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  canvas.toBlob(
+    (blob) => {
+      if (!blob) return
+      const captured = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' })
+      stopCamera()
+      setFile(captured)
+    },
+    'image/jpeg',
+    0.9
+  )
 }
 
 function readBase64(blob) {
@@ -59,7 +131,8 @@ function readBase64(blob) {
 }
 
 async function analyze() {
-  if (!auth.user || !canAnalyze.value) return
+  if (!auth.user || !canAnalyze.value || analyzing.value) return
+  stopCamera()
   analyzing.value = true
   try {
     const body = { mode: tab.value, language: lang.value }
@@ -100,6 +173,11 @@ async function analyze() {
     analyzing.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  stopCamera()
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+})
 </script>
 
 <template>
@@ -116,44 +194,88 @@ async function analyze() {
     </div>
 
     <div class="segmented">
-      <button type="button" :class="{ active: tab === 'photo' }" @click="tab = 'photo'">{{ t('scan_photo_tab') }}</button>
-      <button type="button" :class="{ active: tab === 'text' }" @click="tab = 'text'">{{ t('scan_text_tab') }}</button>
+      <button type="button" :class="{ active: tab === 'photo' }" @click="setTab('photo')">
+        <AppIcon name="camera" :size="15" /> {{ t('scan_photo_tab') }}
+      </button>
+      <button type="button" :class="{ active: tab === 'text' }" @click="setTab('text')">
+        <AppIcon name="edit" :size="15" /> {{ t('scan_text_tab') }}
+      </button>
     </div>
 
     <div class="scan-grid">
       <section class="card">
         <div class="card-body">
-          <template v-if="tab === 'photo'">
-            <div
-              v-if="!previewUrl"
-              class="dropzone"
-              :class="{ dragover: dragOver }"
-              @click="fileInput?.click()"
-              @dragover.prevent="dragOver = true"
-              @dragleave.prevent="dragOver = false"
-              @drop.prevent="onDrop"
-            >
-              <AppIcon name="upload" :size="30" />
-              <p style="margin: 10px 0 0; font-weight: 700">{{ t('scan_dropzone') }}</p>
-              <div class="inline" style="justify-content: center; margin-top: 14px">
-                <button type="button" class="btn btn-secondary btn-sm" @click.stop="cameraInput?.click()">
-                  <AppIcon name="camera" :size="15" />
-                  {{ t('device_camera') }}
+          <!-- Analyzing ---------------------------------------------------- -->
+          <div v-if="analyzing" class="analyzing">
+            <Mascot mood="cheer" :size="130" />
+            <h3 style="margin: 6px 0 0">{{ t('analyzing_meal') }}</h3>
+            <p class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</p>
+            <div class="stack-sm" style="width: 100%; max-width: 260px; margin-top: 8px">
+              <div class="skeleton" style="height: 12px; width: 100%" />
+              <div class="skeleton" style="height: 12px; width: 80%" />
+              <div class="skeleton" style="height: 12px; width: 60%" />
+            </div>
+          </div>
+
+          <!-- Photo tab ---------------------------------------------------- -->
+          <template v-else-if="tab === 'photo'">
+            <!-- Live camera -->
+            <div v-if="cameraActive">
+              <div class="scan-stage-label">
+                <span class="badge badge-accent"><AppIcon name="camera" :size="12" /> {{ t('scan_camera_preview') }}</span>
+              </div>
+              <div class="camera-frame">
+                <video ref="videoEl" playsinline muted autoplay />
+                <div class="frame-corners" />
+              </div>
+              <div class="scan-actions">
+                <button type="button" class="btn btn-primary" @click="capturePhoto">
+                  <AppIcon name="camera" :size="16" /> {{ t('capture') }}
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" @click.stop="fileInput?.click()">
-                  <AppIcon name="upload" :size="15" />
-                  {{ t('scan_upload') }}
+                <button type="button" class="btn btn-secondary" @click="stopCamera">{{ t('retake') }}</button>
+              </div>
+            </div>
+
+            <!-- Preview of captured / uploaded image -->
+            <div v-else-if="previewUrl">
+              <div class="camera-frame">
+                <img :src="previewUrl" alt="preview" class="scan-preview" />
+                <div class="frame-corners" />
+              </div>
+              <div class="scan-actions">
+                <button type="button" class="btn btn-secondary" @click="retake">
+                  <AppIcon name="refresh" :size="15" /> {{ t('retake') }}
+                </button>
+                <button type="button" class="btn btn-soft" @click="fileInput?.click()">
+                  <AppIcon name="upload" :size="15" /> {{ t('upload_image') }}
                 </button>
               </div>
             </div>
 
+            <!-- Empty state: dropzone -->
             <div v-else>
-              <img :src="previewUrl" alt="preview" class="scan-preview" />
-              <div class="inline" style="margin-top: 12px">
-                <button type="button" class="btn btn-secondary btn-sm" @click="fileInput?.click()">{{ t('edit') }}</button>
-                <button type="button" class="btn btn-soft btn-sm" @click="previewUrl = ''; file = null">
-                  <AppIcon name="x" :size="14" /> {{ t('delete') }}
-                </button>
+              <div
+                class="dropzone"
+                :class="{ dragover: dragOver }"
+                @click="fileInput?.click()"
+                @dragover.prevent="dragOver = true"
+                @dragleave.prevent="dragOver = false"
+                @drop.prevent="onDrop"
+              >
+                <Mascot mood="happy" :size="110" />
+                <p style="margin: 6px 0 0; font-weight: 700; color: var(--text)">{{ t('scan_dropzone') }}</p>
+                <div class="scan-actions" style="justify-content: center; margin-top: 14px">
+                  <button type="button" class="btn btn-primary btn-sm" @click.stop="startCamera">
+                    <AppIcon name="camera" :size="15" /> {{ t('start_camera') }}
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" @click.stop="fileInput?.click()">
+                    <AppIcon name="upload" :size="15" /> {{ t('scan_upload') }}
+                  </button>
+                  <button type="button" class="btn btn-soft btn-sm" @click.stop="cameraInput?.click()">
+                    <AppIcon name="camera" :size="15" /> {{ t('scan_camera') }}
+                  </button>
+                </div>
+                <p v-if="cameraError" class="scan-error">{{ cameraError }}</p>
               </div>
             </div>
 
@@ -163,6 +285,7 @@ async function analyze() {
             </div>
           </template>
 
+          <!-- Text tab ---------------------------------------------------- -->
           <template v-else>
             <div class="field" style="margin-bottom: 0">
               <label class="field-label" for="desc">{{ t('meal_description') }}</label>
@@ -170,7 +293,7 @@ async function analyze() {
                 id="desc"
                 v-model="textInput"
                 class="textarea"
-                style="min-height: 140px"
+                style="min-height: 180px"
                 :placeholder="t('scan_text_placeholder')"
               />
             </div>
@@ -183,20 +306,27 @@ async function analyze() {
 
       <section class="card">
         <div class="card-body stack">
+          <div class="ai-tip">
+            <Mascot mood="wink" :size="70" />
+            <div>
+              <strong style="display: block; margin-bottom: 4px">{{ t('ai_vision') }}</strong>
+              <span class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</span>
+            </div>
+          </div>
+
           <div class="alert">
             <AppIcon name="info" :size="15" /> {{ t('scan_disclaimer') }}
           </div>
 
-          <button type="button" class="btn btn-primary btn-block" :disabled="!canAnalyze || analyzing" @click="analyze">
+          <button
+            type="button"
+            class="btn btn-primary btn-block"
+            :disabled="!canAnalyze || analyzing"
+            @click="analyze"
+          >
             <AppIcon name="sparkle" :size="16" />
             {{ analyzing ? t('scan_analyzing') : t('scan_analyze_btn') }}
           </button>
-
-          <div v-if="analyzing" class="stack-sm">
-            <div class="skeleton" style="height: 14px; width: 100%" />
-            <div class="skeleton" style="height: 14px; width: 80%" />
-            <div class="skeleton" style="height: 14px; width: 60%" />
-          </div>
         </div>
       </section>
     </div>
@@ -204,12 +334,33 @@ async function analyze() {
 </template>
 
 <style scoped>
-.dropzone {
+.scan-stage-label {
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  min-height: 240px;
-  color: var(--muted);
+  margin-bottom: 12px;
+}
+.scan-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.scan-error {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  color: var(--coral);
+  font-weight: 600;
+}
+.ai-tip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--mint);
+  border: 1px solid var(--border);
+}
+.ai-tip svg {
+  flex: none;
 }
 </style>

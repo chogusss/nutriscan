@@ -2,11 +2,20 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
-import { createFoodLog, deleteFoodLog, listFoodLogsByDate, num, todayYmd, updateFoodLog } from '@/services/data'
+import {
+  createFoodLog,
+  deleteFoodLog,
+  listFoodLogsByDate,
+  num,
+  publicUrl,
+  todayYmd,
+  updateFoodLog,
+} from '@/services/data'
 import { showError, showSuccess } from '@/lib/toast'
 import { formatDateLong, formatTime, toLocalInputValue } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
 import AppModal from '@/components/AppModal.vue'
+import Mascot from '@/components/Mascot.vue'
 
 const { t, lang } = useI18n()
 const auth = useAuthStore()
@@ -17,6 +26,9 @@ const loading = ref(true)
 const modalOpen = ref(false)
 const saving = ref(false)
 const editing = ref(null)
+
+const search = ref('')
+const mealFilter = ref('all')
 
 const mealOptions = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -51,14 +63,27 @@ const totals = computed(() => {
   return acc
 })
 
+const filtered = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return logs.value.filter((l) => {
+    if (mealFilter.value !== 'all' && l.meal_type !== mealFilter.value) return false
+    if (q && !String(l.food_name || '').toLowerCase().includes(q)) return false
+    return true
+  })
+})
+
 const grouped = computed(() =>
   mealOptions
-    .map((m) => ({ type: m, items: logs.value.filter((l) => l.meal_type === m) }))
+    .map((m) => ({ type: m, items: filtered.value.filter((l) => l.meal_type === m) }))
     .filter((g) => g.items.length > 0)
 )
 
 function mealCalories(items) {
   return Math.round(items.reduce((sum, i) => sum + num(i.calories), 0))
+}
+
+function thumb(row) {
+  return row.image_path ? publicUrl(row.image_path) : ''
 }
 
 async function load() {
@@ -156,6 +181,7 @@ onMounted(load)
       </div>
     </div>
 
+    <!-- Daily summary -->
     <div class="grid grid-4">
       <div class="stat">
         <div class="stat-label">{{ t('calories') }}</div>
@@ -175,10 +201,38 @@ onMounted(load)
       </div>
     </div>
 
+    <!-- Filters -->
+    <section class="card">
+      <div class="card-body history-toolbar">
+        <div class="search-pill">
+          <AppIcon name="search" :size="16" />
+          <input v-model="search" type="search" :placeholder="t('search_meal')" />
+        </div>
+        <div class="chip-row">
+          <button type="button" class="chip" :class="{ active: mealFilter === 'all' }" @click="mealFilter = 'all'">
+            {{ t('all') }}
+          </button>
+          <button
+            v-for="m in mealOptions"
+            :key="m"
+            type="button"
+            class="chip"
+            :class="{ active: mealFilter === m }"
+            @click="mealFilter = m"
+          >
+            {{ t(`meal_${m}`) }}
+          </button>
+        </div>
+      </div>
+    </section>
+
     <div v-if="loading" class="card"><div class="empty">{{ t('loading') }}</div></div>
 
-    <section v-else-if="grouped.length === 0" class="card">
-      <div class="empty">{{ t('no_entries') }}</div>
+    <section v-else-if="filtered.length === 0" class="card">
+      <div class="empty">
+        <Mascot mood="wink" :size="140" />
+        <p>{{ logs.length === 0 ? t('no_entries') : t('history_empty') }}</p>
+      </div>
     </section>
 
     <template v-else>
@@ -189,7 +243,10 @@ onMounted(load)
         </div>
         <div class="row-list">
           <div v-for="row in group.items" :key="row.id" class="row">
-            <div class="row-thumb"><AppIcon name="utensils" :size="17" /></div>
+            <div class="thumb">
+              <img v-if="thumb(row)" :src="thumb(row)" :alt="row.food_name" class="thumb-img" />
+              <AppIcon v-else name="utensils" :size="17" />
+            </div>
             <div class="row-main">
               <div class="row-title">
                 {{ row.food_name }}
@@ -279,15 +336,23 @@ onMounted(load)
 </template>
 
 <style scoped>
-.row-thumb {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: var(--surface-2);
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
+.history-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chip-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.thumb img,
+.thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
 }
 .macro-inputs {
   display: grid;

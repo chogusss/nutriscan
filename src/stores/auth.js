@@ -95,6 +95,20 @@ export const useAuthStore = defineStore('auth', () => {
     return updated
   }
 
+  async function requestPasswordReset(email) {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    })
+    if (error) throw new Error(error.message)
+    return true
+  }
+
+  async function updatePassword(password) {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) throw new Error(error.message)
+    return true
+  }
+
   return {
     session,
     user,
@@ -109,5 +123,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     loadProfile,
     saveProfile,
+    requestPasswordReset,
+    updatePassword,
   }
 })

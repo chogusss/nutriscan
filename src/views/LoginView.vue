@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { showError } from '@/lib/toast'
-import LangSwitch from '@/components/LangSwitch.vue'
+import AuthLayout from '@/components/AuthLayout.vue'
 import ToastHost from '@/components/ToastHost.vue'
 
 const { t } = useI18n()
@@ -38,54 +38,46 @@ async function submit() {
 </script>
 
 <template>
-  <div class="auth-shell">
-    <div class="auth-card">
-      <div class="spread" style="align-items: flex-start">
-        <div class="auth-brand" style="margin: 0">
-          <div class="brand-logo">N</div>
-          <div>
-            <div class="brand-title">{{ t('app_name') }}</div>
-            <div class="brand-sub">{{ t('tagline') }}</div>
-          </div>
-        </div>
-        <LangSwitch />
+  <AuthLayout>
+    <h1 style="font-size: 1.35rem; margin-bottom: 4px">{{ t('login_title') }}</h1>
+    <p class="page-sub" style="margin-bottom: 20px">{{ t('login_subtitle') }}</p>
+
+    <form @submit.prevent="submit">
+      <div class="field">
+        <label class="field-label" for="email">{{ t('email') }}</label>
+        <input id="email" v-model="email" type="email" class="input" autocomplete="email" required />
+      </div>
+      <div class="field">
+        <label class="field-label" for="password">{{ t('password') }}</label>
+        <input
+          id="password"
+          v-model="password"
+          type="password"
+          class="input"
+          autocomplete="current-password"
+          required
+        />
       </div>
 
-      <h1 style="font-size: 1.35rem; margin-bottom: 4px">{{ t('login_title') }}</h1>
-      <p class="page-sub" style="margin-bottom: 20px">{{ t('login_subtitle') }}</p>
+      <div class="spread" style="margin-bottom: 14px">
+        <label class="checkbox-row"><input type="checkbox" /> {{ t('remember_me') }}</label>
+        <RouterLink :to="{ name: 'forgot-password' }" class="text-sm strong">{{ t('forgot_password') }}</RouterLink>
+      </div>
 
-      <form @submit.prevent="submit">
-        <div class="field">
-          <label class="field-label" for="email">{{ t('email') }}</label>
-          <input id="email" v-model="email" type="email" class="input" autocomplete="email" required />
-        </div>
-        <div class="field">
-          <label class="field-label" for="password">{{ t('password') }}</label>
-          <input
-            id="password"
-            v-model="password"
-            type="password"
-            class="input"
-            autocomplete="current-password"
-            required
-          />
-        </div>
+      <p v-if="error" class="alert alert-danger" style="margin-bottom: 14px">{{ error }}</p>
 
-        <p v-if="error" class="alert alert-danger" style="margin-bottom: 14px">{{ error }}</p>
+      <button type="submit" class="btn btn-primary btn-block" :disabled="submitting">
+        {{ submitting ? t('loading') : t('login_btn') }}
+      </button>
+    </form>
 
-        <button type="submit" class="btn btn-primary btn-block" :disabled="submitting">
-          {{ submitting ? t('loading') : t('login_btn') }}
-        </button>
-      </form>
-
-      <p class="note" style="text-align: center; margin: 18px 0 0">
-        {{ t('no_account') }}
-        <RouterLink :to="{ name: 'register' }">{{ t('register_link') }}</RouterLink>
-      </p>
-      <p class="note" style="text-align: center; margin: 6px 0 0">
-        <RouterLink :to="{ name: 'welcome' }">{{ t('back_to_welcome') }}</RouterLink>
-      </p>
-    </div>
-    <ToastHost />
-  </div>
+    <p class="note" style="text-align: center; margin: 18px 0 0">
+      {{ t('no_account') }}
+      <RouterLink :to="{ name: 'register' }">{{ t('register_link') }}</RouterLink>
+    </p>
+    <p class="note" style="text-align: center; margin: 6px 0 0">
+      <RouterLink :to="{ name: 'welcome' }">{{ t('back_to_welcome') }}</RouterLink>
+    </p>
+  </AuthLayout>
+  <ToastHost />
 </template>
