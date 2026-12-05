@@ -57,7 +57,7 @@ function fillColor(point) {
 .chart-track {
   width: 100%;
   max-width: 30px;
-  background: var(--surface-2);
+  background: var(--pale);
   border-radius: 999px;
   display: flex;
   align-items: flex-end;

@@ -76,7 +76,7 @@ onMounted(() => {
     <nav class="landing-nav">
       <div class="landing-nav-inner">
         <a class="brand" style="margin: 0" href="#top" @click.prevent="scrollTo('top')">
-          <div class="brand-logo"><AppIcon name="leaf" :size="20" /></div>
+          <div class="brand-logo" style="background:var(--navy-gradient);font-weight:800;font-size:1.1rem;">N</div>
           <div>
             <div class="brand-title">{{ t('app_name') }}</div>
             <div class="brand-sub">{{ t('tagline') }}</div>
@@ -302,8 +302,8 @@ onMounted(() => {
       <div class="footer-grid">
         <div>
           <div class="footer-brand">
-            <div class="brand-logo" style="background: rgba(255,255,255,0.14); box-shadow: none">
-              <AppIcon name="leaf" :size="20" />
+            <div class="brand-logo" style="background: rgba(255,255,255,0.15); box-shadow: none; font-weight:800;">
+              N
             </div>
             <div class="brand-title">{{ t('app_name') }}</div>
           </div>
@@ -400,8 +400,8 @@ onMounted(() => {
 }
 
 .pill-icon-sage {
-  background: var(--green-light);
-  color: var(--green);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .pill-val {
@@ -419,28 +419,28 @@ onMounted(() => {
 
 /* ---- Feature icon tints ---- */
 .fc-icon-green {
-  background: var(--green-light);
-  color: var(--green);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .fc-icon-coral {
-  background: var(--coral-soft);
-  color: var(--coral);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .fc-icon-blue {
-  background: #edf4fc;
-  color: #4477aa;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .fc-icon-sage {
-  background: #f0f7f4;
-  color: var(--forest);
+  background: var(--pale);
+  color: var(--navy);
 }
 
 [data-theme='dark'] .fc-icon-blue {
-  background: #1a2535;
-  color: #6a9fd4;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 /* ---- Step icon ---- */

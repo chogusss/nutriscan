@@ -20,16 +20,15 @@ const menuOpen = ref(false)
 const notifOpen = ref(false)
 const reminder = ref(null)
 
+// Sidebar nav (desktop ≥ 1024px)
 const navItems = computed(() => {
   const items = [
     { key: 'dashboard', to: { name: 'dashboard' }, icon: 'home', label: t('nav_dashboard') },
-    { key: 'scan', to: { name: 'scan' }, icon: 'scan', label: t('nav_scan'), cta: true },
     { key: 'diary', to: { name: 'diary' }, icon: 'calendar', label: t('nav_history') },
+    { key: 'scan', to: { name: 'scan' }, icon: 'scan', label: t('nav_scan'), cta: true },
     { key: 'report', to: { name: 'report' }, icon: 'chart', label: t('nav_statistics') },
-    { key: 'goals', to: { name: 'nutrition-goals' }, icon: 'target', label: t('goals_title') },
-    { key: 'water', to: { name: 'water' }, icon: 'water', label: t('nav_water') },
+    { key: 'water', to: { name: 'water' }, icon: 'droplet', label: t('nav_water') },
     { key: 'profile', to: { name: 'profile' }, icon: 'user', label: t('nav_profile') },
-    { key: 'settings', to: { name: 'settings' }, icon: 'settings', label: t('nav_settings') },
   ]
   if (auth.isAdmin) {
     items.push({ key: 'admin', to: { name: 'admin-dashboard' }, icon: 'shield', label: t('nav_admin') })
@@ -37,13 +36,13 @@ const navItems = computed(() => {
   return items
 })
 
-// Floating-center bottom navigation: Home · History · [Scan AI] · Statistics · Profile
+// Bottom nav (mobile/tablet < 1024px): 5 items, Scan as center FAB
 const bottomItems = computed(() => [
   { key: 'dashboard', to: { name: 'dashboard' }, icon: 'home', label: t('nav_home') },
-  { key: 'diary', to: { name: 'diary' }, icon: 'calendar', label: t('nav_history') },
-  { key: 'scan', to: { name: 'scan' }, icon: 'scan', label: t('nav_scan_ai'), fab: true },
-  { key: 'report', to: { name: 'report' }, icon: 'chart', label: t('nav_statistics') },
-  { key: 'profile', to: { name: 'profile' }, icon: 'user', label: t('nav_profile') },
+  { key: 'diary',     to: { name: 'diary' },     icon: 'calendar', label: t('nav_history') },
+  { key: 'scan',      to: { name: 'scan' },       icon: 'scan',     label: t('nav_scan_ai'), fab: true },
+  { key: 'water',     to: { name: 'water' },      icon: 'droplet',  label: t('nav_water') },
+  { key: 'profile',   to: { name: 'profile' },    icon: 'user',     label: t('nav_profile') },
 ])
 
 const activeKey = computed(() => route.name)
@@ -73,14 +72,19 @@ const todayLabel = computed(() => formatDateLong(new Date(), lang.value))
 const avatarUrl = computed(() => (auth.profile?.avatar_path ? publicUrl(auth.profile.avatar_path) : ''))
 const hasNotif = computed(() => !!reminder.value?.is_enabled)
 
+// Gear icon target: user → /profile#app-preferences, admin → /admin/ai
+const gearRoute = computed(() =>
+  auth.isAdmin
+    ? { name: 'admin-ai' }
+    : { name: 'profile' }
+)
+
 function closeAll() {
   menuOpen.value = false
   notifOpen.value = false
 }
 
-function onDocumentClick() {
-  closeAll()
-}
+function onDocumentClick() { closeAll() }
 
 async function handleLogout() {
   closeAll()
@@ -106,9 +110,7 @@ onMounted(async () => {
   try {
     reminder.value = await getReminder(auth.user.id)
     if (reminder.value) startScheduler(reminder.value)
-  } catch {
-    /* reminder config is optional */
-  }
+  } catch { /* reminder config optional */ }
 })
 
 onUnmounted(() => {
@@ -119,13 +121,12 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
+    <!-- ================================================= SIDEBAR (Desktop ≥ 1024px) -->
     <aside class="sidebar">
       <RouterLink class="brand" :to="{ name: 'dashboard' }">
-        <div class="brand-logo">
-          <AppIcon name="leaf" :size="22" />
-        </div>
+        <div class="brand-logo">N</div>
         <div>
-          <div class="brand-title">{{ t('app_name') }}</div>
+          <div class="brand-title">NutriScan AI</div>
           <div class="brand-sub">{{ t('tagline') }}</div>
         </div>
       </RouterLink>
@@ -136,15 +137,20 @@ onUnmounted(() => {
           :key="item.key"
           :to="item.to"
           class="nav-item"
-          :class="{ active: isActive(item.key), 'nav-item-cta': item.cta }"
+          :class="{ active: isActive(item.key), 'nav-item-scan-cta': item.cta }"
         >
-          <AppIcon :name="item.icon" :size="19" />
+          <AppIcon :name="item.icon" :size="18" />
           <span>{{ item.label }}</span>
         </RouterLink>
       </nav>
 
       <div class="sidebar-footer">
         <LangSwitch />
+        <!-- Dark mode toggle -->
+        <button type="button" class="sidebar-theme-btn" @click="$emit('toggleTheme')">
+          <AppIcon name="moon" :size="15" />
+          <span>Dark Mode</span>
+        </button>
         <div class="sidebar-user">
           <div class="sidebar-avatar">
             <img v-if="avatarUrl" :src="avatarUrl" alt="avatar" />
@@ -152,7 +158,7 @@ onUnmounted(() => {
           </div>
           <div class="sidebar-user-meta">
             <div class="strong text-sm">{{ auth.displayName }}</div>
-            <div class="text-xs muted">{{ auth.isAdmin ? 'Administrator' : t('nav_profile') }}</div>
+            <div class="text-xs muted">{{ auth.isAdmin ? 'Admin' : t('nav_profile') }}</div>
           </div>
         </div>
         <button type="button" class="btn btn-danger btn-block btn-sm" @click="handleLogout">
@@ -162,21 +168,24 @@ onUnmounted(() => {
       </div>
     </aside>
 
+    <!-- ================================================= MAIN CONTENT -->
     <main class="main-content">
+      <!-- Topbar -->
       <header class="topbar">
         <div class="topbar-greeting">
           <div class="hello">{{ greeting }}</div>
-          <h1>{{ auth.displayName }}<span style="color:var(--green);">,</span></h1>
+          <h1>{{ auth.displayName }}</h1>
         </div>
 
         <div class="topbar-search">
           <div class="search-pill">
             <AppIcon name="search" :size="16" />
-            <input type="search" :placeholder="t('search_meal') || 'Search...'" readonly />
+            <input type="search" :placeholder="t('search_meal') || 'Cari makanan...'" readonly />
           </div>
         </div>
 
         <div class="topbar-right">
+          <!-- Notification bell -->
           <div class="notif-wrap" @click.stop>
             <button
               type="button"
@@ -190,37 +199,55 @@ onUnmounted(() => {
             <div v-if="notifOpen" class="popover">
               <div class="popover-title">{{ t('settings_notifications') }}</div>
               <template v-if="hasNotif">
-                <p class="note" style="margin: 0 0 10px">{{ t('water_reminder_title') }}</p>
-                <button type="button" class="btn btn-primary btn-sm btn-block" @click="quickAddWater">
-                  <AppIcon name="droplet" :size="14" /> +250 ml
-                </button>
+                <p class="note" style="margin: 0 0 10px; padding: 0 10px;">{{ t('water_reminder_title') }}</p>
+                <div style="padding: 0 4px;">
+                  <button type="button" class="btn btn-primary btn-sm btn-block" @click="quickAddWater">
+                    <AppIcon name="droplet" :size="14" /> +250 ml
+                  </button>
+                </div>
               </template>
-              <p v-else class="note" style="margin: 0">{{ t('no_result') }}</p>
+              <p v-else class="note" style="margin: 0; padding: 4px 10px 8px;">{{ t('no_result') }}</p>
             </div>
           </div>
 
+          <!-- Gear: user → profile#app-preferences, admin → /admin/ai -->
+          <RouterLink
+            :to="gearRoute"
+            class="icon-bubble"
+            :aria-label="t('nav_settings')"
+          >
+            <AppIcon name="settings" :size="18" />
+          </RouterLink>
+
+          <!-- Avatar + dropdown -->
           <div class="menu-wrap" @click.stop>
             <button type="button" class="topbar-avatar" @click="menuOpen = !menuOpen; notifOpen = false">
               <span class="avatar">
                 <img v-if="avatarUrl" :src="avatarUrl" alt="avatar" />
                 <template v-else>{{ initials }}</template>
               </span>
-              <span class="topbar-avatar-meta">
+              <span class="topbar-avatar-meta hide-mobile">
                 <span class="name">{{ auth.displayName }}</span>
                 <span class="role">{{ auth.isAdmin ? 'Administrator' : t('nav_profile') }}</span>
               </span>
-              <AppIcon name="chevron-down" :size="15" />
+              <AppIcon name="chevron-down" :size="15" class="hide-mobile" />
             </button>
             <div v-if="menuOpen" class="popover">
               <RouterLink class="popover-item" :to="{ name: 'profile' }" @click="closeAll">
                 <AppIcon name="user" :size="16" /> {{ t('nav_profile') }}
               </RouterLink>
-              <RouterLink class="popover-item" :to="{ name: 'nutrition-goals' }" @click="closeAll">
-                <AppIcon name="target" :size="16" /> {{ t('goals_title') }}
+              <RouterLink class="popover-item" :to="{ name: 'report' }" @click="closeAll">
+                <AppIcon name="chart" :size="16" /> {{ t('nav_statistics') }}
               </RouterLink>
-              <RouterLink class="popover-item" :to="{ name: 'settings' }" @click="closeAll">
+              <RouterLink class="popover-item" :to="gearRoute" @click="closeAll">
                 <AppIcon name="settings" :size="16" /> {{ t('nav_settings') }}
               </RouterLink>
+              <template v-if="auth.isAdmin">
+                <div class="divider" style="margin: 6px 0" />
+                <RouterLink class="popover-item" :to="{ name: 'admin-dashboard' }" @click="closeAll">
+                  <AppIcon name="shield" :size="16" /> {{ t('nav_admin') }}
+                </RouterLink>
+              </template>
               <div class="divider" style="margin: 6px 0" />
               <button type="button" class="popover-item danger" @click="handleLogout">
                 <AppIcon name="logout" :size="16" /> {{ t('nav_logout') }}
@@ -233,18 +260,33 @@ onUnmounted(() => {
       <RouterView />
     </main>
 
-    <nav class="bottom-nav">
+    <!-- ================================================= BOTTOM NAV (Mobile/Tablet < 1024px) -->
+    <nav class="bottom-nav" aria-label="Main navigation">
       <div class="bottom-nav-inner">
         <template v-for="item in bottomItems" :key="item.key">
-          <RouterLink v-if="item.fab" :to="item.to" class="nav-fab-slot" :class="{ active: isActive(item.key) }" :aria-label="item.label">
+          <!-- Center FAB — Scan AI -->
+          <RouterLink
+            v-if="item.fab"
+            :to="item.to"
+            class="nav-fab-slot"
+            :class="{ active: isActive(item.key) }"
+            :aria-label="item.label"
+          >
             <span class="nav-fab">
               <span class="nav-fab-btn">
-                <AppIcon name="scan" :size="24" />
+                <AppIcon :name="item.icon" :size="22" />
               </span>
               <span class="nav-fab-label">{{ item.label }}</span>
             </span>
           </RouterLink>
-          <RouterLink v-else :to="item.to" :class="{ active: isActive(item.key) }">
+
+          <!-- Regular nav item -->
+          <RouterLink
+            v-else
+            :to="item.to"
+            :class="{ active: isActive(item.key) }"
+            :aria-label="item.label"
+          >
             <AppIcon :name="item.icon" :size="20" />
             <span>{{ item.label }}</span>
           </RouterLink>
@@ -252,9 +294,10 @@ onUnmounted(() => {
       </div>
     </nav>
 
+    <!-- ================================================= WATER REMINDER BANNER -->
     <div v-if="reminderBanner" class="water-banner">
       <div class="spread" style="margin-bottom: 6px">
-        <strong style="color: var(--accent)">{{ reminderBanner.title }}</strong>
+        <strong style="color: var(--navy)">{{ reminderBanner.title }}</strong>
         <button type="button" class="banner-close" @click="dismissBanner">&times;</button>
       </div>
       <p class="text-sm muted" style="margin: 0 0 10px">{{ reminderBanner.body }}</p>
@@ -271,67 +314,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.notif-wrap,
-.menu-wrap {
-  position: relative;
-}
-
-.popover {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 240px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
-  padding: 12px;
-  z-index: 500;
-}
-
-.popover-title {
-  font-size: 0.72rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  margin-bottom: 10px;
-}
-
-.popover-item {
+.sidebar-theme-btn {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 9px 13px;
+  border-radius: 14px;
   border: none;
-  background: none;
-  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
   font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s;
   text-align: left;
 }
 
-.popover-item:hover {
-  background: var(--surface-2);
-  color: var(--forest);
-  text-decoration: none;
-}
-
-.popover-item.danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.banner-close {
-  border: none;
-  background: none;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-  color: var(--muted);
+.sidebar-theme-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.9);
 }
 </style>

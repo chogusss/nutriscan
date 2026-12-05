@@ -14,16 +14,3 @@ defineProps({
     <button type="button" :class="{ active: lang === 'en' }" @click="setLang('en')">EN</button>
   </div>
 </template>
-
-<style scoped>
-.lang-switch-on-dark {
-  background: rgba(255, 255, 255, 0.14);
-}
-.lang-switch-on-dark button {
-  color: rgba(255, 255, 255, 0.75);
-}
-.lang-switch-on-dark button.active {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--primary);
-}
-</style>

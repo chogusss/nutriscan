@@ -240,10 +240,12 @@ onMounted(load)
 
 <style scoped>
 .tdee-box {
-  background: var(--green-light);
-  border: 1px solid var(--green-muted);
+  background: var(--pale);
+  border: 1px solid var(--pale-2);
   border-radius: var(--radius);
   padding: 14px 16px;
   margin-bottom: 16px;
 }
+
+.tdee-box .stat-value { color: var(--navy); }
 </style>

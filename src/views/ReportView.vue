@@ -286,9 +286,9 @@ onMounted(load)
   margin-bottom: 4px;
 }
 
-.report-stat-icon.calories { background: #fff0ee; color: #d95a4a; }
-.report-stat-icon.protein  { background: var(--green-light); color: var(--forest); }
-.report-stat-icon.water    { background: #d8eef9; color: #2a7fa5; }
+.report-stat-icon.calories { background: var(--danger-soft); color: var(--danger); }
+.report-stat-icon.protein  { background: var(--pale); color: var(--navy); }
+.report-stat-icon.water    { background: var(--info-soft); color: var(--info); }
 .report-stat-icon.logged   { background: #f0eef9; color: #5a4ab5; }
 
 [data-theme='dark'] .report-stat-icon.water  { background: #0e2535; color: #5aace0; }

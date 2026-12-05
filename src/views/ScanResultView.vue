@@ -374,8 +374,8 @@ onMounted(load)
 }
 
 .calorie-pill {
-  background: var(--green-light);
-  border: 1px solid var(--green-muted);
+  background: var(--pale);
+  border: 1px solid var(--pale-2);
   border-radius: var(--radius);
   padding: 14px 16px;
   text-align: center;
@@ -388,7 +388,7 @@ onMounted(load)
 .calorie-big {
   font-size: 2.2rem;
   font-weight: 800;
-  color: var(--green);
+  color: var(--navy);
   line-height: 1.1;
   font-family: var(--font-display);
   letter-spacing: -0.02em;
@@ -442,8 +442,8 @@ onMounted(load)
   gap: 12px;
   padding: 12px 14px;
   border-radius: var(--radius);
-  background: var(--green-light);
-  border: 1px solid var(--green-muted);
+  background: var(--pale);
+  border: 1px solid var(--pale-2);
   margin-bottom: 12px;
 }
 
@@ -459,7 +459,7 @@ onMounted(load)
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
-  background: var(--surface-2);
+  background: var(--pale-2);
 }
 
 .macro-inputs {

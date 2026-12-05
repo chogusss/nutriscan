@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
           <!-- Analyzing ---------------------------------------------------- -->
           <div v-if="analyzing" class="analyzing scan-analyzing-pulse">
             <Mascot mood="cheer" :size="120" />
-            <h3 style="margin: 10px 0 4px; color: var(--forest)">{{ t('analyzing_meal') }}</h3>
+            <h3 style="margin: 10px 0 4px; color: var(--navy)">{{ t('analyzing_meal') }}</h3>
             <p class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</p>
             <div class="stack-sm" style="width: 100%; max-width: 240px; margin-top: 14px">
               <div class="skeleton" style="height: 10px; width: 100%; border-radius: 20px" />
@@ -326,8 +326,7 @@ onBeforeUnmount(() => {
               <strong style="display: block; margin-bottom: 4px; font-size: 0.9rem; color: var(--text)">
                 {{ t('ai_vision') }}
               </strong>
-              <span class="page-sub" style="margin: 0; font-size: 0.82rem">{{ t('analyzing_hint') }}</span>
-            </div>
+              <span class="page-sub" style="margin: 0; font-size: 0.82rem">{{ t('analyzing_hint') }}</span>            </div>
           </div>
 
           <!-- How it works steps -->
@@ -338,7 +337,7 @@ onBeforeUnmount(() => {
               { icon: 'chart', text: t('how_step3') },
             ]" :key="i" class="scan-step-item">
               <span class="scan-step-num">{{ i + 1 }}</span>
-              <AppIcon :name="step.icon" :size="14" style="color: var(--green); flex-shrink: 0" />
+              <AppIcon :name="step.icon" :size="14" style="color: var(--navy); flex-shrink: 0" />
               <span class="text-sm" style="color: var(--text-soft)">{{ step.text }}</span>
             </div>
           </div>
@@ -390,8 +389,8 @@ onBeforeUnmount(() => {
   gap: 14px;
   padding: 14px 16px;
   border-radius: var(--radius);
-  background: var(--green-light);
-  border: 1px solid var(--green-muted);
+  background: var(--pale);
+  border: 1px solid var(--pale-2);
 }
 
 .scan-how-steps {
@@ -406,14 +405,14 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--pale-2);
 }
 
 .scan-step-num {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--navy-gradient);
   color: white;
   font-size: 0.72rem;
   font-weight: 800;

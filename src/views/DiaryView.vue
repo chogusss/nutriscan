@@ -395,14 +395,14 @@ onMounted(load)
 
 .diary-total-card:hover { transform: translateY(-2px); }
 
-.diary-total-card.calories { background: #fff0ee; border-color: #ffd8d4; }
-.diary-total-card.protein  { background: var(--green-light); border-color: var(--green-muted); }
-.diary-total-card.carbs    { background: #d8f0f7; border-color: #b0daea; }
-.diary-total-card.fat      { background: #d8f5e8; border-color: #a8e0c0; }
+.diary-total-card.calories { background: var(--danger-soft); border-color: #ffd8d4; }
+.diary-total-card.protein  { background: var(--pale); border-color: var(--border); }
+.diary-total-card.carbs    { background: var(--info-soft); border-color: #b0daea; }
+.diary-total-card.fat      { background: #FFE8D6; border-color: #f0c8a8; }
 
 [data-theme='dark'] .diary-total-card.calories { background: #3a1e1b; border-color: #5a2a26; }
 [data-theme='dark'] .diary-total-card.carbs    { background: #0e2535; border-color: #1a3a50; }
-[data-theme='dark'] .diary-total-card.fat      { background: #0e2a1a; border-color: #1a4028; }
+[data-theme='dark'] .diary-total-card.fat      { background: #2a1508; border-color: #3a2010; }
 
 .diary-total-icon {
   width: 34px;
@@ -414,9 +414,9 @@ onMounted(load)
 }
 
 .diary-total-card.calories .diary-total-icon { background: #ffd8d4; color: #d95a4a; }
-.diary-total-card.protein  .diary-total-icon { background: var(--green-muted); color: var(--forest); }
+.diary-total-card.protein  .diary-total-icon { background: var(--pale-2); color: var(--navy); }
 .diary-total-card.carbs    .diary-total-icon { background: #b0daea; color: #2a7fa5; }
-.diary-total-card.fat      .diary-total-icon { background: #a8e0c0; color: #1f9456; }
+.diary-total-card.fat      .diary-total-icon { background: #f0c8a8; color: #C0531A; }
 
 .diary-total-val {
   font-family: var(--font-display);
@@ -446,9 +446,9 @@ onMounted(load)
 }
 
 .diary-meal-badge.breakfast { background: #fef4d7; color: #c78a1a; }
-.diary-meal-badge.lunch     { background: var(--green-light); color: var(--green); }
+.diary-meal-badge.lunch     { background: var(--pale); color: var(--navy); }
 .diary-meal-badge.dinner    { background: #f0eef9; color: #5a4ab5; }
-.diary-meal-badge.snack     { background: #fff0ee; color: #d95a4a; }
+.diary-meal-badge.snack     { background: var(--danger-soft); color: var(--danger); }
 
 /* Food thumbnail */
 .diary-thumb {
@@ -456,7 +456,7 @@ onMounted(load)
   height: 44px;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--pale);
   color: var(--muted);
   display: grid;
   place-items: center;

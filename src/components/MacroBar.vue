@@ -7,7 +7,7 @@ const props = defineProps({
   target: { type: [Number, String], default: 0 },
   unit: { type: String, default: 'g' },
   color: { type: String, default: 'var(--primary)' },
-  trackColor: { type: String, default: 'var(--surface-2)' },
+  trackColor: { type: String, default: 'var(--pale)' },
 })
 
 const percent = computed(() => {

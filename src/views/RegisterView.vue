@@ -183,7 +183,7 @@ async function loginWithGoogle() {
 
     <p class="auth-footer-note">
       {{ t('have_account') }}
-      <RouterLink :to="{ name: 'login' }" style="color: var(--green); font-weight: 700">
+      <RouterLink :to="{ name: 'login' }" style="color: var(--navy); font-weight: 700">
         {{ t('login_link') }}
       </RouterLink>
     </p>

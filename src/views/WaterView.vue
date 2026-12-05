@@ -363,18 +363,18 @@ onMounted(load)
   gap: 4px;
   padding: 14px 8px;
   border-radius: 14px;
-  background: var(--green-light);
-  border: 1.5px solid var(--green-muted);
+  background: var(--pale);
+  border: 1.5px solid var(--border);
   cursor: pointer;
   transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
   font-family: inherit;
 }
 
 .water-quick-btn:hover {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--navy-gradient);
+  border-color: transparent;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(34, 160, 107, 0.3);
+  box-shadow: var(--shadow-navy);
 }
 
 .water-quick-btn:hover .water-quick-icon,
@@ -384,7 +384,7 @@ onMounted(load)
 }
 
 .water-quick-icon {
-  color: var(--green);
+  color: var(--navy);
   transition: color 0.15s;
 }
 

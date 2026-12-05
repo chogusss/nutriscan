@@ -126,7 +126,7 @@ async function loginWithGoogle() {
           <input type="checkbox" />
           {{ t('remember_me') }}
         </label>
-        <RouterLink :to="{ name: 'forgot-password' }" class="text-sm strong" style="color: var(--green)">
+        <RouterLink :to="{ name: 'forgot-password' }" class="text-sm strong" style="color: var(--navy)">
           {{ t('forgot_password') }}
         </RouterLink>
       </div>
@@ -144,7 +144,7 @@ async function loginWithGoogle() {
 
     <p class="auth-footer-note">
       {{ t('no_account') }}
-      <RouterLink :to="{ name: 'register' }" style="color: var(--green); font-weight: 700">
+      <RouterLink :to="{ name: 'register' }" style="color: var(--navy); font-weight: 700">
         {{ t('register_link') }}
       </RouterLink>
     </p>
@@ -212,5 +212,4 @@ async function loginWithGoogle() {
   font-size: 0.875rem;
   color: var(--text-soft);
   margin-bottom: 0;
-}
-</style>
+}</style>

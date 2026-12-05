@@ -7,7 +7,7 @@ const props = defineProps({
   thickness: { type: Number, default: 13 },
   centerValue: { type: [String, Number], default: '' },
   centerLabel: { type: String, default: '' },
-  trackColor: { type: String, default: 'var(--surface-2)' },
+  trackColor: { type: String, default: 'var(--pale)' },
 })
 
 const radius = computed(() => (props.size - props.thickness) / 2)
