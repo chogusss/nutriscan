@@ -37,6 +37,14 @@ const routes = [
     component: () => import('@/components/AppShell.vue'),
     meta: { requiresAuth: true },
     children: [
+      { path: 'onboarding', name: 'onboarding', component: () => import('@/views/OnboardingView.vue') },
+      { path: 'body-progress', name: 'body-progress', component: () => import('@/views/BodyProgressView.vue') },
+      { path: 'meal-planner', name: 'meal-planner', component: () => import('@/views/MealPlannerView.vue') },
+      { path: 'food-library', name: 'food-library', component: () => import('@/views/FoodLibraryView.vue') },
+      { path: 'habits', name: 'habits', component: () => import('@/views/HabitsView.vue') },
+      { path: 'assistant', name: 'nutrition-assistant', component: () => import('@/views/NutritionAssistantView.vue') },
+      { path: 'health-calculator', name: 'health-calculator', component: () => import('@/views/HealthCalculatorView.vue') },
+      { path: 'privacy', name: 'privacy-center', component: () => import('@/views/PrivacyCenterView.vue') },
       { path: '', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
       { path: 'scan', name: 'scan', component: () => import('@/views/ScanView.vue') },
       {
@@ -62,6 +70,7 @@ const routes = [
       { path: 'users', name: 'admin-users', component: () => import('@/views/admin/AdminUsersView.vue') },
       { path: 'logs', name: 'admin-logs', component: () => import('@/views/admin/AdminLogsView.vue') },
       { path: 'ai', name: 'admin-ai', component: () => import('@/views/admin/AdminAiView.vue') },
+      { path: 'notifications', name: 'admin-notifications', component: () => import('@/views/admin/AdminNotificationsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/app' },

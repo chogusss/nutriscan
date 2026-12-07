@@ -16,7 +16,7 @@ const maxValue = computed(() => {
 
 function barHeight(value) {
   const v = Number(value) || 0
-  return Math.max(10, Math.round((v / maxValue.value) * props.height))
+  return Math.max(0, Math.min(props.height, (v / maxValue.value) * props.height))
 }
 
 function fillColor(point) {
@@ -26,7 +26,7 @@ function fillColor(point) {
 </script>
 
 <template>
-  <div class="chart-bars">
+  <div class="chart-bars" role="img" :aria-label="points.map(point => `${point.label}: ${point.value}`).join(', ')">
     <div v-for="(point, i) in points" :key="i" class="chart-col" :title="`${point.label}: ${point.value}`">
       <div class="chart-track" :style="{ height: `${height}px` }">
         <div
@@ -73,5 +73,11 @@ function fillColor(point) {
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-fill { transition: none; }
 }
 </style>

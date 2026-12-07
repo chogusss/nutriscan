@@ -2,6 +2,7 @@
 // Every query is scoped to the signed-in user by Row Level Security.
 
 import { STORAGE_BUCKET, supabase } from '@/lib/supabase'
+import { privateImageUrl, invalidatePrivateImage } from '@/services/private-storage'
 import { dayRangeIso, todayYmd, ymdToDate } from '@/lib/datetime'
 
 function unwrap({ data, error }) {
@@ -199,16 +200,28 @@ export async function recordActivity(userId, action, description, ipAddress = nu
 }
 
 export async function listActivityLogs(limit = 100, userId = null, action = '') {
+  const safeLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 100)))
   let query = supabase
     .from('activity_logs')
-    .select('*, profiles:user_id ( name, email, role )')
+    .select('*')
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .order('id', { ascending: false })
+    .limit(safeLimit)
 
   if (userId) query = query.eq('user_id', userId)
   if (action) query = query.eq('action', action)
 
-  return unwrap(await query) || []
+  const logs = unwrap(await query) || []
+  const userIds = [...new Set(logs.map(row => row.user_id).filter(Boolean))]
+  const profiles = new Map()
+
+  for (let offset = 0; offset < userIds.length; offset += 50) {
+    const batch = userIds.slice(offset, offset + 50)
+    const rows = unwrap(await supabase.from('profiles').select('id, name, email, role').in('id', batch)) || []
+    for (const profile of rows) profiles.set(profile.id, profile)
+  }
+
+  return logs.map(row => ({ ...row, profiles: profiles.get(row.user_id) || null }))
 }
 
 export async function listActivityActions() {
@@ -224,14 +237,17 @@ export async function uploadImage(file, folder = 'foods') {
   const user = data?.user
   if (!user) throw new Error('Not authenticated.')
 
-  const rawExt = (file.name?.split('.').pop() || 'jpg').toLowerCase()
-  const ext = ['jpg', 'jpeg', 'png', 'webp'].includes(rawExt) ? rawExt : 'jpg'
+  if (!['foods', 'avatars'].includes(folder)) throw new Error('Invalid image folder.')
+  const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+  const ext = formats[file?.type]
+  if (!ext) throw new Error('Only JPEG, PNG and WebP images are supported.')
+  if (!file.size || file.size > 5 * 1024 * 1024) throw new Error('Image size must not exceed 5 MB.')
   const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)
   const rand = Math.random().toString(16).slice(2, 10)
   const path = `${user.id}/${folder}/${stamp}_${rand}.${ext}`
 
   const { error } = await supabase.storage.from(STORAGE_BUCKET).upload(path, file, {
-    cacheControl: '3600',
+    cacheControl: '60',
     upsert: false,
     contentType: file.type || 'image/jpeg',
   })
@@ -242,14 +258,17 @@ export async function uploadImage(file, folder = 'foods') {
 
 export async function deleteImage(path) {
   if (!path) return
-  await supabase.storage.from(STORAGE_BUCKET).remove([path])
+  const { data, error: authError } = await supabase.auth.getUser()
+  if (authError || !data?.user) throw new Error('Not authenticated.')
+  if (typeof path !== 'string' || !path.startsWith(data.user.id + '/')) throw new Error('Invalid image ownership.')
+  const { error } = await supabase.storage.from(STORAGE_BUCKET).remove([path])
+  if (error) throw new Error(error.message)
+  invalidatePrivateImage(path)
 }
 
+// Compatibility helper for existing views. Uses private signed URLs only.
 export function publicUrl(path) {
-  if (!path) return ''
-  if (/^https?:\/\//i.test(path)) return path
-  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
-  return data?.publicUrl || ''
+  return privateImageUrl(path)
 }
 
 // ------------------------------------------------------------------ admin ----
@@ -268,21 +287,34 @@ export async function adminOverview() {
 
 // --------------------------------------------------------------- aggregates ---
 
+// Retrieve records in stable batches instead of relying on the API row limit.
+async function readAllRows(table, columns, userId, startIso, endIso) {
+  const pageSize = 250
+  const maxRows = 100000
+  const rows = []
+  let lastId = null
+  while (true) {
+    let query = supabase.from(table).select(columns).eq('user_id', userId).gte('logged_at', startIso).lt('logged_at', endIso).order('id', { ascending: true }).limit(pageSize)
+    if (lastId !== null) query = query.gt('id', lastId)
+    const page = unwrap(await query) || []
+    if (!page.length) break
+    const nextId = page[page.length - 1].id
+    if (nextId == null || nextId === lastId) throw new Error('Unable to paginate nutrition records safely.')
+    rows.push(...page)
+    if (rows.length > maxRows) throw new Error('Too many records. Please select a shorter date range.')
+    lastId = nextId
+    if (page.length < pageSize) break
+  }
+  return rows
+}
+
 // Aggregate food logs for a local calendar range into per-day totals.
 export async function foodTotalsByDay(userId, startYmd, endYmd) {
   const start = ymdToDate(startYmd)
   const endExclusive = ymdToDate(endYmd)
   endExclusive.setDate(endExclusive.getDate() + 1)
 
-  const rows =
-    unwrap(
-      await supabase
-        .from('food_logs')
-        .select('logged_at, calories, protein, carbohydrates, fat')
-        .eq('user_id', userId)
-        .gte('logged_at', start.toISOString())
-        .lt('logged_at', endExclusive.toISOString())
-    ) || []
+  const rows = await readAllRows('food_logs', 'id, logged_at, calories, protein, carbohydrates, fat', userId, start.toISOString(), endExclusive.toISOString())
 
   const map = {}
   for (const row of rows) {
@@ -305,15 +337,7 @@ export async function waterTotalsByDay(userId, startYmd, endYmd) {
   const endExclusive = ymdToDate(endYmd)
   endExclusive.setDate(endExclusive.getDate() + 1)
 
-  const rows =
-    unwrap(
-      await supabase
-        .from('water_logs')
-        .select('logged_at, amount_ml')
-        .eq('user_id', userId)
-        .gte('logged_at', start.toISOString())
-        .lt('logged_at', endExclusive.toISOString())
-    ) || []
+  const rows = await readAllRows('water_logs', 'id, logged_at, amount_ml', userId, start.toISOString(), endExclusive.toISOString())
 
   const map = {}
   for (const row of rows) {

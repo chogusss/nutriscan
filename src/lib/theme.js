@@ -1,50 +1,48 @@
-// Theme handling. The concrete mode (light/dark/auto) lives in localStorage and is
-// applied to <html data-theme>. The database only stores light/auto (schema constraint).
-
 import { ref } from 'vue'
 
 const STORAGE_KEY = 'nutriscan_theme'
+const VALID_MODES = ['light', 'dark', 'auto']
 const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
-
-export const themeMode = ref(loadMode())
 
 function loadMode() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark' || stored === 'auto') return stored
-  } catch {
-    /* ignore */
-  }
+    if (VALID_MODES.includes(stored)) return stored
+  } catch { /* Storage may be unavailable. */ }
   return 'light'
 }
 
+export const themeMode = ref(loadMode())
+
 function resolve(mode) {
-  if (mode === 'auto') return media && media.matches ? 'dark' : 'light'
-  return mode
+  return mode === 'auto' ? (media?.matches ? 'dark' : 'light') : mode
 }
 
+export const effectiveTheme = ref(resolve(themeMode.value))
+
 function apply(mode) {
-  const effective = resolve(mode)
-  document.documentElement.setAttribute('data-theme', effective)
+  effectiveTheme.value = resolve(mode)
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', effectiveTheme.value)
+    document.documentElement.style.colorScheme = effectiveTheme.value
+  }
 }
 
 export function setTheme(mode) {
-  const value = ['light', 'dark', 'auto'].includes(mode) ? mode : 'light'
+  const value = VALID_MODES.includes(mode) ? mode : 'light'
   themeMode.value = value
   try {
     localStorage.setItem(STORAGE_KEY, value)
-  } catch {
-    /* ignore */
-  }
+  } catch { /* Keep theme available for the current session. */ }
   apply(value)
 }
 
-// Value persisted to the database (only 'light' or 'auto' are allowed).
+// Requires upgrade_v4_admin_security.sql for persistent dark mode.
 export function dbThemeValue(mode) {
-  return mode === 'auto' ? 'auto' : 'light'
+  return VALID_MODES.includes(mode) ? mode : 'light'
 }
 
-if (media && media.addEventListener) {
+if (media?.addEventListener) {
   media.addEventListener('change', () => {
     if (themeMode.value === 'auto') apply('auto')
   })

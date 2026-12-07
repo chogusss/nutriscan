@@ -1,251 +1,45 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useI18n } from '@/i18n'
-import { useAuthStore } from '@/stores/auth'
-import { getGoals, num, publicUrl, uploadImage, upsertGoals } from '@/services/data'
-import { showError, showSuccess } from '@/lib/toast'
+import {computed,onMounted,ref} from 'vue'
+import {RouterLink} from 'vue-router'
+import {useI18n} from '@/i18n'
+import {useAuthStore} from '@/stores/auth'
+import {getGoals,publicUrl,uploadImage} from '@/services/data'
+import {showError,showSuccess} from '@/lib/toast'
 import AppIcon from '@/components/AppIcon.vue'
 
-const { t } = useI18n()
-const auth = useAuthStore()
-
-const loading = ref(true)
-const saving = ref(false)
-const uploading = ref(false)
-const avatarInput = ref(null)
-const avatarPath = ref('')
-
-const body = ref({
-  weight_kg: null,
-  height_cm: null,
-  age: null,
-  gender: 'other',
-  activity_level: 'moderate',
-})
-
-const goals = ref({
-  daily_calories: 2000,
-  daily_protein: 100,
-  daily_carbs: 250,
-  daily_fat: 65,
-  daily_water_ml: 2000,
-})
-
-const genderOptions = ['male', 'female', 'other']
-const activityOptions = ['sedentary', 'light', 'moderate', 'active', 'very_active']
-
-function activityKey(level) {
-  return { sedentary: 'activity_sedentary', light: 'activity_light', moderate: 'activity_moderate', active: 'activity_active', very_active: 'activity_very_active' }[level]
-}
-
-const avatarUrl = computed(() => (avatarPath.value ? publicUrl(avatarPath.value) : ''))
-
-const initials = computed(() => (auth.displayName || 'U').trim().charAt(0).toUpperCase())
-
-const tdee = computed(() => {
-  const w = num(body.value.weight_kg)
-  const h = num(body.value.height_cm)
-  const a = num(body.value.age)
-  if (w <= 0 || h <= 0 || a <= 0) return 0
-  const base = 10 * w + 6.25 * h - 5 * a
-  const offset = body.value.gender === 'male' ? 5 : body.value.gender === 'female' ? -161 : -78
-  const multipliers = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.9 }
-  const bmr = base + offset
-  return Math.round(bmr * (multipliers[body.value.activity_level] || 1.55))
-})
-
-async function load() {
-  if (!auth.user) return
-  loading.value = true
-  try {
-    const g = await getGoals(auth.user.id)
-    if (g) goals.value = { ...goals.value, ...g }
-    const p = auth.profile
-    if (p) {
-      body.value = {
-        weight_kg: p.weight_kg,
-        height_cm: p.height_cm,
-        age: p.age,
-        gender: p.gender || 'other',
-        activity_level: p.activity_level || 'moderate',
-      }
-      avatarPath.value = p.avatar_path || ''
-    }
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    loading.value = false
-  }
-}
-
-async function onAvatar(event) {
-  const file = event.target.files?.[0]
-  if (!file || !auth.user) return
-  uploading.value = true
-  try {
-    const path = await uploadImage(file, 'avatars')
-    avatarPath.value = path
-    await auth.saveProfile({ avatar_path: path })
-    showSuccess(t('save_success'))
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    uploading.value = false
-  }
-}
-
-function applyTdee() {
-  if (tdee.value > 0) goals.value.daily_calories = tdee.value
-}
-
-async function save() {
-  if (!auth.user) return
-  saving.value = true
-  try {
-    await auth.saveProfile({
-      weight_kg: body.value.weight_kg === '' ? null : body.value.weight_kg,
-      height_cm: body.value.height_cm === '' ? null : body.value.height_cm,
-      age: body.value.age === '' ? null : body.value.age,
-      gender: body.value.gender,
-      activity_level: body.value.activity_level,
-    })
-    await upsertGoals(auth.user.id, {
-      daily_calories: num(goals.value.daily_calories, 2000),
-      daily_protein: num(goals.value.daily_protein, 100),
-      daily_carbs: num(goals.value.daily_carbs, 250),
-      daily_fat: num(goals.value.daily_fat, 65),
-      daily_water_ml: num(goals.value.daily_water_ml, 2000),
-    })
-    showSuccess(t('save_success'))
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    saving.value = false
-  }
-}
-
+const {t,lang}=useI18n()
+const auth=useAuthStore()
+const tr=(id,en)=>lang.value==='en'?en:id
+const loading=ref(true),saving=ref(false),uploading=ref(false),avatarInput=ref(null),goals=ref(null),profileAvailable=ref(false)
+const form=ref({name:'',weight_kg:null,height_cm:null,age:null,gender:'other',activity_level:'moderate'})
+const genders=['male','female','other']
+const levels=['sedentary','light','moderate','active','very_active']
+const avatarUrl=computed(()=>publicUrl(auth.profile?.avatar_path))
+const initials=computed(()=>(auth.displayName||'U').trim().charAt(0).toUpperCase())
+const optionalNumber=(value,min,max,integer=false)=>{if(value===null||value===undefined||value==='')return null;const n=Number(value);if(!Number.isFinite(n)||n<min||n>max||(integer&&!Number.isInteger(n)))throw new Error(tr('Periksa kembali nilai pengukuran tubuh.','Check your body measurement values.'));return n}
+const goalCards=computed(()=>[{key:'daily_calories',label:tr('Energi','Energy'),unit:'kcal',icon:'flame',color:'amber'},{key:'daily_protein',label:tr('Protein','Protein'),unit:'g',icon:'activity',color:'green'},{key:'daily_carbs',label:tr('Karbohidrat','Carbohydrates'),unit:'g',icon:'utensils',color:'purple'},{key:'daily_fat',label:tr('Lemak','Fat'),unit:'g',icon:'bowl',color:'amber'},{key:'daily_water_ml',label:tr('Hidrasi','Hydration'),unit:'ml',icon:'droplet',color:'blue'}])
+const links=computed(()=>[{name:'health-calculator',icon:'activity',title:tr('Kalkulator kesehatan','Health calculator'),desc:tr('Estimasi BMI, BMR, TDEE dan makronutrien dewasa.','Estimate adult BMI, BMR, TDEE and macronutrients.')},{name:'body-progress',icon:'chart',title:tr('Perkembangan tubuh','Body progress'),desc:tr('Catat dan pantau pengukuran dari waktu ke waktu.','Record and track measurements over time.')},{name:'onboarding',icon:'target',title:tr('Personalisasi nutrisi','Nutrition personalization'),desc:tr('Kelola preferensi makan, alergi dan tujuan.','Manage diet preferences, allergies and goals.')},{name:'privacy-center',icon:'shield',title:tr('Pusat privasi','Privacy center'),desc:tr('Kelola izin AI dan unduh data pribadi.','Manage AI permissions and download personal data.')},{name:'settings',icon:'settings',title:tr('Pengaturan aplikasi','Application settings'),desc:tr('Tema, bahasa dan notifikasi.','Appearance, language and notifications.')}])
+async function load(){if(!auth.user){loading.value=false;return}loading.value=true;const id=auth.user.id;try{const [p,g]=await Promise.allSettled([auth.profile?Promise.resolve(auth.profile):auth.loadProfile(),getGoals(id)]);if(auth.user?.id!==id)return;const data=p.status==='fulfilled'?p.value:null;profileAvailable.value=!!data;if(data)form.value={name:data.name||'',weight_kg:data.weight_kg,height_cm:data.height_cm,age:data.age,gender:data.gender||'other',activity_level:data.activity_level||'moderate'};goals.value=g.status==='fulfilled'?g.value:null}finally{loading.value=false}}
+async function onAvatar(event){const file=event.target.files?.[0];event.target.value='';if(!file||!auth.user||uploading.value||!profileAvailable.value)return;const id=auth.user.id;uploading.value=true;try{const path=await uploadImage(file,'avatars');if(auth.user?.id!==id)return;const saved=await auth.saveProfile({avatar_path:path});if(!saved||saved.avatar_path!==path)throw new Error(tr('Foto profil gagal disimpan.','Profile photo could not be saved.'));showSuccess(t('save_success'))}catch(err){showError(err.message)}finally{uploading.value=false}}
+async function save(){if(!auth.user||saving.value||!profileAvailable.value)return;saving.value=true;try{const p=form.value;const name=p.name.trim();if(!name||name.length>100)throw new Error(tr('Nama harus berisi 1 sampai 100 karakter.','Name must contain 1 to 100 characters.'));if(!genders.includes(p.gender)||!levels.includes(p.activity_level))throw new Error(tr('Pilihan profil tidak valid.','Invalid profile selection.'));const saved=await auth.saveProfile({name,weight_kg:optionalNumber(p.weight_kg,1,500),height_cm:optionalNumber(p.height_cm,20,300),age:optionalNumber(p.age,1,120,true),gender:p.gender,activity_level:p.activity_level});if(!saved)throw new Error(tr('Profil gagal disimpan.','Profile could not be saved.'));showSuccess(t('save_success'))}catch(err){showError(err.message)}finally{saving.value=false}}
 onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('profile_title') }}</h1>
-        <p class="page-sub">{{ auth.profile?.email }}</p>
-      </div>
-    </div>
-
-    <section class="card">
-      <div class="card-body inline">
-        <img v-if="avatarUrl" :src="avatarUrl" alt="avatar" class="avatar-preview" />
-        <div v-else class="avatar-preview" style="display: grid; place-items: center; font-size: 1.5rem; font-weight: 800; color: var(--accent)">
-          {{ initials }}
-        </div>
-        <div>
-          <div class="strong">{{ auth.displayName }}</div>
-          <p class="note" style="margin: 2px 0 8px">{{ t('profile_photo_hint') }}</p>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="uploading" @click="avatarInput?.click()">
-            <AppIcon name="upload" :size="14" />
-            {{ uploading ? t('loading') : t('avatar_upload') }}
-          </button>
-          <input ref="avatarInput" type="file" accept="image/*" hidden @change="onAvatar" />
-        </div>
-      </div>
-    </section>
-
-    <div class="grid grid-2" style="align-items: start">
-      <section class="card">
-        <div class="card-header"><span class="card-title">{{ t('profile_body_metrics') }}</span></div>
-        <div class="card-body">
-          <div class="form-row">
-            <div class="field">
-              <label class="field-label">{{ t('weight_kg') }}</label>
-              <input v-model.number="body.weight_kg" type="number" step="0.1" min="0" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label">{{ t('height_cm') }}</label>
-              <input v-model.number="body.height_cm" type="number" step="0.1" min="0" class="input" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="field">
-              <label class="field-label">{{ t('age') }}</label>
-              <input v-model.number="body.age" type="number" min="0" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label">{{ t('gender') }}</label>
-              <select v-model="body.gender" class="select">
-                <option v-for="g in genderOptions" :key="g" :value="g">{{ t(`gender_${g}`) }}</option>
-              </select>
-            </div>
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label class="field-label">{{ t('activity_level') }}</label>
-            <select v-model="body.activity_level" class="select">
-              <option v-for="a in activityOptions" :key="a" :value="a">{{ t(activityKey(a)) }}</option>
-            </select>
-          </div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-header"><span class="card-title">{{ t('profile_goals') }}</span></div>
-        <div class="card-body">
-          <div class="tdee-box">
-            <div class="spread">
-              <div>
-                <div class="stat-label">{{ t('tdee_estimate') }}</div>
-                <div class="stat-value">{{ tdee || '—' }} <small>kcal</small></div>
-                <div class="stat-hint">{{ t('tdee_hint') }}</div>
-              </div>
-              <button type="button" class="btn btn-soft btn-sm" :disabled="tdee <= 0" @click="applyTdee">{{ t('apply_tdee') }}</button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="field-label">{{ t('calorie_target') }} (kcal)</label>
-            <input v-model.number="goals.daily_calories" type="number" min="0" class="input" />
-          </div>
-          <div class="form-row">
-            <div class="field">
-              <label class="field-label">{{ t('protein_goal') }} (g)</label>
-              <input v-model.number="goals.daily_protein" type="number" min="0" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label">{{ t('carbs_goal') }} (g)</label>
-              <input v-model.number="goals.daily_carbs" type="number" min="0" class="input" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="field">
-              <label class="field-label">{{ t('fat_goal') }} (g)</label>
-              <input v-model.number="goals.daily_fat" type="number" min="0" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label">{{ t('daily_water_goal') }}</label>
-              <input v-model.number="goals.daily_water_ml" type="number" min="0" step="100" class="input" />
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <button type="button" class="btn btn-primary" style="align-self: flex-start" :disabled="saving" @click="save">
-      <AppIcon name="check" :size="16" />
-      {{ saving ? t('loading') : t('save_profile') }}
-    </button>
-  </div>
+<div class="page profile-page">
+ <header class="page-header"><div><span class="eyebrow">NUTRISCAN / MY ACCOUNT</span><h1>{{tr('Profil saya','My profile')}}</h1><p class="page-sub">{{tr('Kelola informasi akun, data tubuh dan preferensi kesehatan.','Manage your account, body metrics and wellness preferences.')}}</p></div><RouterLink :to="{name:'settings'}" class="btn btn-secondary"><AppIcon name="settings" :size="17" />{{t('nav_settings')}}</RouterLink></header>
+ <div v-if="loading" class="card card-body" role="status">{{t('loading')}}</div>
+ <template v-else>
+ <section class="profile-hero card"><div class="profile-cover"><div class="profile-cover-label">NUTRISCAN AI / MY WELLNESS</div></div><div class="profile-identity"><div class="profile-avatar-wrap"><img v-if="avatarUrl" :src="avatarUrl" :alt="tr('Foto profil','Profile photo')" class="profile-avatar"/><div v-else class="profile-avatar avatar-fallback">{{initials}}</div></div><div class="profile-person"><h2>{{auth.displayName}}</h2><p>{{auth.user?.email}}</p><span class="profile-role">{{auth.isAdmin?'Administrator':tr('Akun pribadi','Personal account')}}</span></div><div class="profile-upload"><button type="button" class="btn btn-secondary" :disabled="uploading||!profileAvailable" @click="avatarInput?.click()"><AppIcon name="camera" :size="16" />{{uploading?t('loading'):tr('Ubah foto','Change photo')}}</button><span class="note">JPEG, PNG, WebP · 5 MB</span><input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="onAvatar"/></div></div></section>
+ <div v-if="!profileAvailable" class="card card-body stack" role="alert"><p>{{tr('Informasi profil tidak dapat dimuat.','Profile information could not be loaded.')}}</p><button class="btn btn-secondary" @click="load">{{tr('Coba lagi','Retry')}}</button></div>
+ <div class="profile-layout"><div class="profile-column"><section class="card card-body stack"><div class="profile-heading"><span class="profile-icon green"><AppIcon name="user" :size="23" /></span><div><h2>{{tr('Informasi pribadi','Personal information')}}</h2><p class="note">{{tr('Perbarui informasi dasar akun Anda.','Update your basic account information.')}}</p></div></div><form class="stack" @submit.prevent="save"><label class="field"><span class="field-label">{{tr('Nama lengkap','Full name')}}</span><input v-model="form.name" class="input" type="text" maxlength="100" autocomplete="name" required :disabled="!profileAvailable"/></label><label class="field"><span class="field-label">Email</span><input :value="auth.user?.email||''" class="input" type="email" readonly/></label><p class="note">{{tr('Email merupakan identitas login akun.','Email is your account login identity.')}}</p><div class="profile-heading section-divider"><span class="profile-icon green"><AppIcon name="activity" :size="23" /></span><div><h2>{{tr('Pengukuran tubuh','Body measurements')}}</h2><p class="note">{{tr('Informasi opsional untuk personalisasi dan kalkulator kesehatan.','Optional information for personalization and health calculations.')}}</p></div></div><div class="profile-fields"><label class="field"><span class="field-label">{{t('weight_kg')}}</span><input v-model.number="form.weight_kg" type="number" min="1" max="500" step="0.01" class="input" :disabled="!profileAvailable"/></label><label class="field"><span class="field-label">{{t('height_cm')}}</span><input v-model.number="form.height_cm" type="number" min="20" max="300" step="0.01" class="input" :disabled="!profileAvailable"/></label><label class="field"><span class="field-label">{{t('age')}}</span><input v-model.number="form.age" type="number" min="1" max="120" step="1" class="input" :disabled="!profileAvailable"/></label><label class="field"><span class="field-label">{{t('gender')}}</span><select v-model="form.gender" class="select" :disabled="!profileAvailable"><option v-for="g in genders" :key="g" :value="g">{{t('gender_'+g)}}</option></select></label></div><label class="field"><span class="field-label">{{t('activity_level')}}</span><select v-model="form.activity_level" class="select" :disabled="!profileAvailable"><option v-for="a in levels" :key="a" :value="a">{{t('activity_'+a)}}</option></select></label><div class="profile-notice"><AppIcon name="info" :size="18"/><p>{{tr('Data tubuh tidak digunakan untuk diagnosis. Gunakan kalkulator kesehatan khusus untuk memperoleh estimasi energi dewasa dan meninjau target sebelum menerapkannya.','Body metrics are not used for diagnosis. Use the dedicated health calculator for adult energy estimates and review targets before applying them.')}}</p></div><button type="submit" class="btn btn-primary" :disabled="saving||!profileAvailable"><AppIcon name="check" :size="17"/>{{saving?t('loading'):t('save_profile')}}</button></form></section></div>
+ <aside class="profile-column"><section class="card card-body stack"><div class="profile-heading"><span class="profile-icon green"><AppIcon name="target" :size="22"/></span><div><h2>{{tr('Target nutrisi harian','Daily nutrition goals')}}</h2><p class="note">{{tr('Target akun yang tersimpan.','Saved account targets.')}}</p></div></div><div v-for="goal in goalCards" :key="goal.key" class="profile-goal"><span class="profile-icon small" :class="goal.color"><AppIcon :name="goal.icon" :size="17"/></span><span>{{goal.label}}</span><strong>{{goals?.[goal.key]??'—'}} <small>{{goal.unit}}</small></strong></div><RouterLink :to="{name:'nutrition-goals'}" class="btn btn-primary btn-block">{{tr('Kelola target nutrisi','Manage nutrition goals')}}</RouterLink><RouterLink :to="{name:'health-calculator'}" class="btn btn-secondary btn-block">{{tr('Hitung kebutuhan energi','Calculate energy needs')}}</RouterLink></section><section class="card card-body stack"><h2>{{tr('Akun dan kesehatan','Account and wellness')}}</h2><RouterLink v-for="item in links" :key="item.name" :to="{name:item.name}" class="profile-link"><span class="profile-icon small green"><AppIcon :name="item.icon" :size="19"/></span><div><strong>{{item.title}}</strong><small>{{item.desc}}</small></div><AppIcon name="chevron-right" :size="17"/></RouterLink></section></aside></div>
+ </template>
+</div>
 </template>
 
 <style scoped>
-.tdee-box {
-  background: var(--pale);
-  border: 1px solid var(--pale-2);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  margin-bottom: 16px;
-}
-
-.tdee-box .stat-value { color: var(--navy); }
+.profile-page{gap:22px}.profile-hero{overflow:hidden}.profile-cover{height:115px;background:linear-gradient(115deg,var(--charcoal),var(--charcoal));padding:20px 24px;color:#d1fae5}.profile-cover-label{font-size:.65rem;letter-spacing:.13em;font-weight:700}.profile-identity{display:flex;align-items:center;gap:18px;padding:18px 24px 24px}.profile-avatar-wrap{flex-shrink:0;margin-top:-54px}.profile-avatar{display:block;width:100px;height:100px;border-radius:25px;border:5px solid var(--surface);object-fit:cover;background:var(--pale)}.avatar-fallback{display:grid;place-items:center;font-size:2.2rem;font-weight:800;color:var(--navy)}.profile-person{flex:1;min-width:0}.profile-person h2{font-size:1.35rem;margin:0 0 6px;overflow-wrap:anywhere}.profile-person p{font-size:.82rem;color:var(--muted);margin:0 0 9px;overflow-wrap:anywhere}.profile-role{display:inline-flex;background:var(--pale);color:var(--navy);font-size:.69rem;font-weight:700;padding:5px 9px;border-radius:6px}.profile-upload{display:flex;flex-direction:column;gap:8px;align-items:center}.profile-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:18px;align-items:start}.profile-column{display:flex;flex-direction:column;gap:18px;min-width:0}.profile-heading{display:flex;align-items:center;gap:12px}.profile-page h2{font-size:1.05rem}.profile-heading h2{margin:0 0 5px}.profile-heading p{margin:0;line-height:1.5}.profile-icon{width:45px;height:45px;display:grid;place-items:center;border-radius:12px;background:var(--pale);color:var(--navy);flex-shrink:0}.profile-icon.small{width:36px;height:36px;border-radius:10px}.profile-icon.green{background:#10b9811a;color:#059669}.profile-icon.blue{background:#0ea5e91a;color:#0284c7}.profile-icon.amber{background:#f59e0b1a;color:#d97706}.profile-icon.purple{background:#8b5cf61a;color:#8b5cf6}.section-divider{border-top:1px solid var(--border);padding-top:20px;margin-top:8px}.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.profile-fields .field,.profile-page .field{margin:0;min-width:0}.profile-notice{display:flex;align-items:flex-start;gap:10px;border-radius:12px;background:var(--surface-2);padding:13px;color:var(--muted)}.profile-notice svg{flex-shrink:0;color:var(--navy)}.profile-notice p{margin:0;font-size:.76rem;line-height:1.65}.profile-goal{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border);padding:10px 0;font-size:.82rem}.profile-goal>span:nth-child(2){flex:1;color:var(--muted)}.profile-goal strong{white-space:nowrap}.profile-goal small{font-size:.69rem;font-weight:500;color:var(--muted)}.profile-link{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--border);text-decoration:none;color:var(--text)}.profile-link:last-child{border-bottom:0}.profile-link>div{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}.profile-link strong{font-size:.8rem}.profile-link small{font-size:.7rem;color:var(--muted);line-height:1.5}.profile-link:hover{color:var(--navy);text-decoration:none}@media(max-width:1000px){.profile-layout{grid-template-columns:1fr}}@media(max-width:600px){.profile-identity{flex-wrap:wrap;padding:14px 16px 20px;gap:12px}.profile-cover{height:95px;padding:16px}.profile-avatar{width:76px;height:76px;border-radius:20px}.profile-avatar-wrap{margin-top:-32px}.profile-upload{width:100%;align-items:flex-start}.profile-upload .btn{width:100%;justify-content:center}.profile-fields{gap:10px}}
+/* Responsive feature layout */
+@media screen and (max-width:767px){.profile-layout,.profile-fields{grid-template-columns:minmax(0,1fr)}.profile-identity{flex-wrap:wrap}.profile-goal strong{white-space:normal;overflow-wrap:anywhere}}
 </style>

@@ -1,166 +1,49 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getSettings, upsertSettings } from '@/services/data'
-import { apiRequest } from '@/lib/api'
+import { getWellnessPreferences, saveWellnessPreferences } from '@/services/wellness'
 import { showError, showSuccess } from '@/lib/toast'
 import { dbThemeValue, setTheme, themeMode } from '@/lib/theme'
+import { requestNotificationPermission, reminderStatus, refreshScheduler } from '@/lib/water-reminder'
 import AppIcon from '@/components/AppIcon.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
+import PushNotificationSettings from '@/components/PushNotificationSettings.vue'
 
-const { t, lang, setLang } = useI18n()
-const auth = useAuthStore()
-
-const theme = ref(themeMode.value)
-const notificationsEnabled = ref(true)
-const saving = ref(false)
-const aiStatus = ref(null)
-const aiTesting = ref(false)
-const aiTestResult = ref(null)
-
-const themeOptions = ['light', 'auto', 'dark']
-
-const themeLabel = computed(() => ({ light: t('theme_light'), auto: t('theme_auto'), dark: t('dark_mode') }))
-
-watch(theme, (value) => setTheme(value))
-
-async function load() {
-  if (!auth.user) return
-  try {
-    const s = await getSettings(auth.user.id)
-    if (s) {
-      if (s.language) setLang(s.language)
-      if (s.theme) {
-        theme.value = s.theme === 'auto' ? 'auto' : themeMode.value === 'dark' ? 'dark' : 'light'
-      }
-      notificationsEnabled.value = !!s.notifications_enabled
-    }
-  } catch (err) {
-    showError(err.message)
-  }
-}
-
-async function loadAiStatus() {
-  try {
-    const res = await apiRequest('/api/ai-status')
-    aiStatus.value = res.data
-  } catch {
-    aiStatus.value = null
-  }
-}
-
-async function testAi() {
-  aiTesting.value = true
-  aiTestResult.value = null
-  try {
-    const res = await apiRequest('/api/ai-test', { method: 'POST' })
-    aiTestResult.value = res.data
-  } catch (err) {
-    aiTestResult.value = { ok: false, message: err.message }
-  } finally {
-    aiTesting.value = false
-  }
-}
-
-async function save() {
-  if (!auth.user) return
-  saving.value = true
-  try {
-    await upsertSettings(auth.user.id, {
-      language: lang.value,
-      theme: dbThemeValue(theme.value),
-      notifications_enabled: notificationsEnabled.value,
-    })
-    showSuccess(t('save_success'))
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    saving.value = false
-  }
-}
-
-onMounted(() => {
-  load()
-  loadAiStatus()
-})
+const {t,lang,setLang}=useI18n()
+const auth=useAuthStore()
+const tr=(id,en)=>lang.value==='en'?en:id
+const theme=ref(themeMode.value),notificationsEnabled=ref(false),saving=ref(false),loading=ref(true),settingsAvailable=ref(false),preferencesAvailable=ref(false),preferences=ref(null),scheduleSaving=ref(false),permissionLoading=ref(false)
+const themes=computed(()=>[{key:'light',icon:'sun',label:tr('Terang','Light'),desc:tr('Tampilan terang dan bersih','Clean light appearance')},{key:'dark',icon:'moon',label:tr('Gelap','Dark'),desc:tr('Tampilan dengan cahaya rendah','Low-light appearance')},{key:'auto',icon:'monitor',label:tr('Sistem','System'),desc:tr('Ikuti pengaturan perangkat','Follow device appearance')}])
+const schedules=computed(()=>[{key:'breakfast_time',label:tr('Sarapan','Breakfast')},{key:'lunch_time',label:tr('Makan siang','Lunch')},{key:'dinner_time',label:tr('Makan malam','Dinner')}])
+const permissionLabel=computed(()=>({granted:tr('Diizinkan','Allowed'),denied:tr('Diblokir','Blocked'),default:tr('Belum diizinkan','Not granted'),unsupported:tr('Tidak didukung','Unsupported')})[reminderStatus.value.permission]||tr('Tidak diketahui','Unknown'))
+function chooseTheme(value){theme.value=value;setTheme(value)}
+async function load(){if(!auth.user)return;loading.value=true;try{const [settings,wellness]=await Promise.allSettled([getSettings(auth.user.id),getWellnessPreferences()]);settingsAvailable.value=settings.status==='fulfilled';preferencesAvailable.value=wellness.status==='fulfilled';if(settingsAvailable.value){const s=settings.value;if(s?.language)setLang(s.language);notificationsEnabled.value=s?.notifications_enabled===true;if(['light','dark','auto'].includes(s?.theme))chooseTheme(s.theme);else theme.value=themeMode.value}if(preferencesAvailable.value){preferences.value={...wellness.value};for(const key of ['breakfast_time','lunch_time','dinner_time','diary_reminder_time'])preferences.value[key]=String(preferences.value[key]||'').slice(0,5)}}finally{loading.value=false}}
+async function save(){if(!auth.user||saving.value||!settingsAvailable.value)return;saving.value=true;try{await upsertSettings(auth.user.id,{language:lang.value,theme:dbThemeValue(theme.value),notifications_enabled:notificationsEnabled.value});window.dispatchEvent(new Event('nutriscan:reminders-updated'));showSuccess(t('save_success'))}catch(err){showError(err.message)}finally{saving.value=false}}
+async function saveSchedule(){if(!preferencesAvailable.value||!preferences.value||scheduleSaving.value)return;const p=preferences.value;const keys=['breakfast_time','lunch_time','dinner_time','diary_reminder_time'];if(keys.some(key=>!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(p[key]))){showError(tr('Masukkan jadwal yang valid.','Enter valid reminder times.'));return}scheduleSaving.value=true;try{await saveWellnessPreferences({meal_reminders_enabled:!!p.meal_reminders_enabled,breakfast_time:p.breakfast_time,lunch_time:p.lunch_time,dinner_time:p.dinner_time,diary_reminder_enabled:!!p.diary_reminder_enabled,diary_reminder_time:p.diary_reminder_time});window.dispatchEvent(new Event('nutriscan:reminders-updated'));showSuccess(t('save_success'))}catch(err){showError(err.message)}finally{scheduleSaving.value=false}}
+async function enableBrowserNotifications(){if(permissionLoading.value)return;permissionLoading.value=true;try{const result=await requestNotificationPermission();if(result==='granted')showSuccess(tr('Izin notifikasi diberikan.','Notification permission granted.'));else if(result==='denied')showError(tr('Notifikasi diblokir. Periksa pengaturan browser.','Notifications are blocked. Check your browser settings.'));else if(result==='unsupported')showError(tr('Browser tidak mendukung notifikasi.','Browser notifications are unsupported.'))}finally{permissionLoading.value=false}}
+onMounted(()=>{void load();if(auth.user)void refreshScheduler(auth.user.id,lang.value)})
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('settings_title') }}</h1>
-        <p class="page-sub">{{ t('privacy_security') }}</p>
-      </div>
-    </div>
-
-    <div class="grid grid-2" style="align-items: start">
-      <section class="card">
-        <div class="card-header"><span class="card-title">{{ t('settings_language') }} &amp; {{ t('settings_theme') }}</span></div>
-        <div class="card-body stack">
-          <div class="spread">
-            <span class="field-label">{{ t('settings_language') }}</span>
-            <LangSwitch />
-          </div>
-          <div class="spread">
-            <span class="field-label">{{ t('settings_theme') }}</span>
-            <div class="segmented">
-              <button
-                v-for="opt in themeOptions"
-                :key="opt"
-                type="button"
-                :class="{ active: theme === opt }"
-                @click="theme = opt"
-              >
-                {{ themeLabel[opt] }}
-              </button>
-            </div>
-          </div>
-          <label class="checkbox-row">
-            <input v-model="notificationsEnabled" type="checkbox" />
-            {{ t('settings_notifications') }}
-          </label>
-
-          <button type="button" class="btn btn-primary" :disabled="saving" @click="save">
-            <AppIcon name="check" :size="16" />
-            {{ saving ? t('loading') : t('save_settings') }}
-          </button>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">{{ t('settings_ai_status') }}</span>
-          <span v-if="aiStatus" class="badge" :class="aiStatus.using_mock_mode ? 'badge-warn' : 'badge-accent'">
-            {{ aiStatus.using_mock_mode ? t('mock_mode') : t('live_api_active') }}
-          </span>
-        </div>
-        <div class="card-body stack">
-          <template v-if="aiStatus">
-            <div class="spread text-sm"><span class="muted">{{ t('settings_ai_status') }}</span><strong>{{ aiStatus.active_adapter }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Model</span><strong>{{ aiStatus.model }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Host</span><strong>{{ aiStatus.endpoint_host }}</strong></div>
-            <div class="spread text-sm">
-              <span class="muted">API Key</span>
-              <strong>{{ aiStatus.api_key_set ? t('ai_configured') : t('ai_not_set') }}</strong>
-            </div>
-          </template>
-          <div v-else class="alert">{{ t('no_result') }}</div>
-
-          <p class="note"><AppIcon name="lock" :size="13" /> {{ t('settings_ai_security_note') }}</p>
-
-          <button type="button" class="btn btn-secondary" :disabled="aiTesting" @click="testAi">
-            <AppIcon name="cpu" :size="15" />
-            {{ aiTesting ? t('loading') : t('settings_ai_test') }}
-          </button>
-
-          <div v-if="aiTestResult" class="alert" :class="aiTestResult.ok ? 'alert-accent' : 'alert-danger'">
-            <strong>{{ aiTestResult.ok ? t('ai_test_ok') : t('ai_test_fail') }}</strong>
-            <div class="text-sm">{{ aiTestResult.message }}</div>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
+<div class="page settings-page">
+ <header class="page-header"><div><span class="eyebrow">NUTRISCAN / SETTINGS</span><h1>{{tr('Pengaturan','Settings')}}</h1><p class="page-sub">{{tr('Sesuaikan tampilan, pengalaman, dan pengingat kesehatan Anda.','Customize your appearance, experience and wellness reminders.')}}</p></div></header>
+ <div v-if="loading" class="card card-body" role="status">{{t('loading')}}</div>
+ <template v-else>
+ <div class="settings-layout"><div class="settings-column">
+  <section class="card card-body stack"><div class="settings-section-heading"><span class="settings-icon green"><AppIcon name="monitor" :size="23" /></span><div><h2>{{tr('Tampilan aplikasi','Appearance')}}</h2><p>{{tr('Pilih tampilan yang nyaman digunakan.','Choose a comfortable appearance.')}}</p></div></div><div class="theme-options"><button v-for="item in themes" :key="item.key" type="button" class="theme-option" :class="{selected:theme===item.key}" :aria-pressed="theme===item.key" @click="chooseTheme(item.key)"><div class="theme-preview" :class="item.key"><div class="preview-side" /><div class="preview-main"><i/><i/><i/></div></div><div class="theme-option-title"><AppIcon :name="item.icon" :size="17" /><strong>{{item.label}}</strong><AppIcon v-if="theme===item.key" name="check" :size="16" class="theme-check" /></div><small>{{item.desc}}</small></button></div><div class="settings-row"><div><strong>{{tr('Bahasa aplikasi','Application language')}}</strong><p>{{tr('Bahasa Indonesia atau English.','Indonesian or English.')}}</p></div><LangSwitch /></div><p v-if="!settingsAvailable" class="note">{{tr('Pengaturan akun belum dapat dimuat.','Account settings could not be loaded.')}}</p><button class="btn btn-primary" :disabled="saving||!settingsAvailable" @click="save"><AppIcon name="check" :size="17" />{{saving?t('loading'):tr('Simpan pengaturan','Save settings')}}</button></section>
+  <section class="card card-body stack"><div class="settings-section-heading"><span class="settings-icon blue"><AppIcon name="bell" :size="23" /></span><div><h2>{{tr('Notifikasi','Notifications')}}</h2><p>{{tr('Kelola pengingat dari NutriScan AI.','Manage reminders from NutriScan AI.')}}</p></div></div><div class="settings-row"><div><strong>{{tr('Aktifkan pengingat otomatis','Enable automatic reminders')}}</strong><p>{{tr('Mengizinkan pengingat makan, hidrasi, dan pencatatan.','Allow meal, hydration and diary reminders.')}}</p></div><button type="button" class="settings-toggle" role="switch" :aria-checked="notificationsEnabled" :aria-label="tr('Notifikasi otomatis','Automatic notifications')" :class="{enabled:notificationsEnabled}" :disabled="!settingsAvailable||saving" @click="notificationsEnabled=!notificationsEnabled"><span/></button></div><div class="settings-row"><div><strong>{{tr('Izin notifikasi browser','Browser notification permission')}}</strong><p>{{permissionLabel}}</p></div><button class="btn btn-secondary btn-sm" :disabled="permissionLoading||reminderStatus.permission==='granted'||reminderStatus.permission==='unsupported'" @click="enableBrowserNotifications">{{tr('Minta izin','Request permission')}}</button></div><div class="settings-notice"><AppIcon name="info" :size="18" /><p>{{tr('Aktifkan pengingat otomatis dan daftarkan perangkat pada bagian notifikasi latar belakang agar pengingat dapat diterima ketika aplikasi ditutup. Jika belum terdaftar, pengingat lokal tetap berjalan saat aplikasi aktif.','Enable automatic reminders and register your device under Background notifications to receive reminders when the app is closed. Without registration, local reminders remain available while the app is active.')}}</p></div><button class="btn btn-primary" :disabled="saving||!settingsAvailable" @click="save">{{saving?t('loading'):tr('Simpan notifikasi','Save notification settings')}}</button></section>
+  <PushNotificationSettings />
+  <section class="card card-body stack"><div class="settings-section-heading"><span class="settings-icon amber"><AppIcon name="calendar" :size="23" /></span><div><h2>{{tr('Jadwal makan dan Food Diary','Meal and diary schedules')}}</h2><p>{{tr('Atur pengingat sesuai rutinitas Anda.','Set reminders around your daily routine.')}}</p></div></div><template v-if="preferencesAvailable&&preferences"><div class="settings-row"><div><strong>{{tr('Pengingat jadwal makan','Meal reminders')}}</strong><p>{{tr('Sarapan, makan siang, dan makan malam.','Breakfast, lunch and dinner.')}}</p></div><button type="button" class="settings-toggle" role="switch" :aria-checked="preferences.meal_reminders_enabled" :aria-label="tr('Pengingat makan','Meal reminders')" :class="{enabled:preferences.meal_reminders_enabled}" @click="preferences.meal_reminders_enabled=!preferences.meal_reminders_enabled"><span/></button></div><div class="schedule-grid"><label v-for="item in schedules" :key="item.key" class="field"><span class="field-label">{{item.label}}</span><input v-model="preferences[item.key]" class="input" type="time" :disabled="!preferences.meal_reminders_enabled" /></label></div><div class="settings-row"><div><strong>{{tr('Pengingat Food Diary','Food diary reminder')}}</strong><p>{{tr('Tinjau catatan nutrisi harian.','Review daily food records.')}}</p></div><button type="button" class="settings-toggle" role="switch" :aria-checked="preferences.diary_reminder_enabled" :aria-label="tr('Pengingat Food Diary','Food diary reminder')" :class="{enabled:preferences.diary_reminder_enabled}" @click="preferences.diary_reminder_enabled=!preferences.diary_reminder_enabled"><span/></button></div><label class="field"><span class="field-label">{{tr('Waktu pengingat diary','Diary reminder time')}}</span><input v-model="preferences.diary_reminder_time" type="time" class="input" :disabled="!preferences.diary_reminder_enabled" /></label><p v-if="!notificationsEnabled" class="note">{{tr('Aktifkan dan simpan notifikasi global agar jadwal berjalan.','Enable and save global notifications to activate the schedules.')}}</p><button class="btn btn-primary" :disabled="scheduleSaving" @click="saveSchedule">{{scheduleSaving?t('loading'):tr('Simpan jadwal','Save schedules')}}</button></template><div v-else class="settings-notice"><AppIcon name="info" :size="18" /><p>{{tr('Preferensi jadwal belum tersedia. Pastikan migrasi database telah diterapkan.','Schedule preferences are unavailable. Ensure the database migration has been applied.')}}</p></div></section>
+ </div><aside class="settings-column"><section class="card card-body stack"><div class="settings-section-heading"><span class="settings-icon green"><AppIcon name="user" :size="22" /></span><div><h2>{{tr('Akun dan data','Account and data')}}</h2><p>{{tr('Kelola informasi pribadi.','Manage personal information.')}}</p></div></div><RouterLink v-for="item in [{name:'profile',icon:'user',label:tr('Profil pengguna','User profile')},{name:'onboarding',icon:'target',label:tr('Personalisasi','Personalization')},{name:'privacy-center',icon:'shield',label:tr('Pusat privasi','Privacy center')},{name:'nutrition-goals',icon:'target',label:tr('Target nutrisi','Nutrition goals')}]" :key="item.name" :to="{name:item.name}" class="settings-link"><AppIcon :name="item.icon" :size="19" /><strong>{{item.label}}</strong><AppIcon name="chevron-right" :size="16" /></RouterLink></section><section class="card card-body stack"><span class="settings-icon blue"><AppIcon name="droplet" :size="24" /></span><h2>{{tr('Pengingat hidrasi','Hydration reminders')}}</h2><p class="muted">{{tr('Sesuaikan interval dan waktu pengingat minum pada halaman hidrasi.','Adjust hydration intervals and reminder hours on the hydration page.')}}</p><RouterLink :to="{name:'water'}" class="btn btn-secondary btn-block">{{tr('Pengaturan hidrasi','Hydration settings')}}</RouterLink></section><section v-if="auth.isAdmin" class="card card-body stack"><span class="settings-icon green"><AppIcon name="shield" :size="23" /></span><h2>Administrator</h2><p class="muted">{{tr('Konfigurasi dan monitoring layanan AI tersedia pada panel administrator.','AI configuration and monitoring are available in the administrator panel.')}}</p><RouterLink :to="{name:'admin-ai'}" class="btn btn-secondary">{{tr('Kelola layanan AI','Manage AI services')}}</RouterLink></section><section class="card card-body stack"><strong>NutriScan AI</strong><p class="note">{{tr('Aplikasi pemantauan nutrisi dan kebiasaan kesehatan untuk penggunaan pribadi.','A personal nutrition and wellness tracking application.')}}</p></section></aside></div>
+ </template>
+</div>
 </template>
+
+<style scoped>
+.settings-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:20px;align-items:start}.settings-column{display:flex;flex-direction:column;gap:18px;min-width:0}.settings-section-heading{display:flex;align-items:center;gap:13px}.settings-page h2{font-size:1.05rem;margin:0}.settings-section-heading p,.settings-row p{font-size:.75rem;color:var(--muted);line-height:1.5;margin:5px 0 0}.settings-icon{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex-shrink:0}.settings-icon.green{background:#10b9811c;color:#059669}.settings-icon.blue{background:#0ea5e91c;color:#0284c7}.settings-icon.amber{background:#f59e0b1c;color:#d97706}.theme-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.theme-option{display:flex;flex-direction:column;text-align:left;gap:9px;padding:10px;border:1px solid var(--border);border-radius:13px;background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;min-width:0}.theme-option.selected{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}.theme-preview{height:69px;display:flex;gap:5px;padding:7px;border-radius:8px;background:#e7eeea;border:1px solid #d5dfda}.preview-side{width:22%;border-radius:4px;background:#fff}.preview-main{flex:1;display:flex;flex-direction:column;gap:5px}.preview-main i{display:block;flex:1;background:#fff;border-radius:3px}.preview-main i:first-child{background:#a7f3d0}.theme-preview.dark{background:#0f1f19;border-color:#263e33}.theme-preview.dark .preview-side,.theme-preview.dark .preview-main i{background:#294237}.theme-preview.dark .preview-main i:first-child{background:var(--charcoal)}.theme-preview.auto{background:linear-gradient(115deg,#e7eeea 50%,#0f1f19 50%)}.theme-preview.auto .preview-main i:nth-child(2){background:#294237}.theme-option-title{display:flex;align-items:center;gap:5px;font-size:.77rem}.theme-check{margin-left:auto;color:var(--navy)}.theme-option small{font-size:.65rem;color:var(--muted);line-height:1.45}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--border)}.settings-row strong{font-size:.85rem}.settings-toggle{width:46px;height:26px;padding:3px;border:1px solid var(--border);border-radius:30px;background:#64748b;cursor:pointer;flex-shrink:0}.settings-toggle span{width:18px;height:18px;background:white;border-radius:50%;display:block;transition:transform .2s}.settings-toggle.enabled{background:var(--charcoal);border-color:var(--charcoal)}.settings-toggle.enabled span{transform:translateX(19px)}.settings-toggle:disabled{opacity:.5;cursor:not-allowed}.settings-notice{display:flex;gap:10px;padding:13px;background:var(--surface-2);border-radius:11px;color:var(--muted);align-items:flex-start}.settings-notice svg{flex-shrink:0;color:var(--navy)}.settings-notice p{margin:0;font-size:.75rem;line-height:1.6}.schedule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.schedule-grid .field{margin:0;min-width:0}.schedule-grid input{min-width:0;width:100%}.settings-link{display:flex;align-items:center;gap:11px;color:var(--text);text-decoration:none;padding:12px 0;border-bottom:1px solid var(--border);font-size:.81rem}.settings-link strong{flex:1}.settings-link svg{color:var(--muted)}.settings-link:hover{color:var(--navy);text-decoration:none}.settings-link:last-child{border-bottom:0}@media(max-width:1100px){.settings-layout{grid-template-columns:1fr}}@media(max-width:500px){.theme-options{gap:6px}.theme-option{padding:7px}.theme-preview{height:54px}.theme-option-title{font-size:.7rem}.theme-option small{font-size:.6rem}.schedule-grid{grid-template-columns:1fr}.settings-row{flex-wrap:wrap}.settings-row>div{flex:1;min-width:120px}}@media(prefers-reduced-motion:reduce){.settings-toggle span{transition:none}}
+/* Responsive feature layout */
+@media screen and (max-width:767px){.settings-layout,.schedule-grid{grid-template-columns:minmax(0,1fr)}.theme-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.theme-options>*{min-width:0}.settings-row{flex-wrap:wrap}.settings-row>div{min-width:0}}
+</style>

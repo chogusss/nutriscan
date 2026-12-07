@@ -41,7 +41,7 @@ const totals = computed(() => {
 })
 
 const confidencePercent = computed(() => {
-  if (!primaryFood.value?.confidence) return null
+  if (primaryFood.value?.confidence == null) return null
   return Math.round(num(primaryFood.value.confidence) * 100)
 })
 
@@ -59,11 +59,27 @@ const insights = computed(() => {
   const list = []
   if (totals.value.protein >= 20) list.push(lang.value === 'en' ? 'High protein content supports muscle recovery and satiety.' : 'Kandungan protein cukup tinggi, baik untuk rasa kenyang dan pemeliharaan otot.')
   if (totals.value.fiber >= 5) list.push(lang.value === 'en' ? 'Good source of dietary fiber for digestive health.' : 'Sumber serat yang baik untuk membantu kesehatan pencernaan.')
-  if (totals.value.sugar > 20) list.push(lang.value === 'en' ? 'Relatively high sugar — balance with water or low-sugar meals later.' : 'Kandungan gula cukup tinggi — imbangi dengan air putih atau menu rendah gula berikutnya.')
-  if (totals.value.sodium > 900) list.push(lang.value === 'en' ? 'Elevated sodium estimate — consider drinking extra water.' : 'Estimasi natrium agak tinggi — disarankan menambah asupan air minum.')
-  if (list.length === 0) list.push(lang.value === 'en' ? 'Balanced meal estimate relative to your daily calorie target.' : 'Estimasi komposisi nutrisi cukup seimbang terhadap target harian Anda.')
+  if (totals.value.sugar > 20) list.push(lang.value === 'en' ? 'Relatively high sugar — review the ingredients and portion size.' : 'Kandungan gula cukup tinggi — periksa kembali bahan dan ukuran porsinya.')
+  if (totals.value.sodium > 900) list.push(lang.value === 'en' ? 'Elevated sodium estimate — review the seasoning and portion size.' : 'Estimasi natrium agak tinggi — periksa kembali bumbu dan ukuran porsinya.')
+  if (list.length === 0) list.push(lang.value === 'en' ? 'Review this meal alongside your overall daily nutrition intake.' : 'Evaluasi komposisi makanan ini bersama keseluruhan asupan nutrisi harian Anda.')
   return list
 })
+
+const nutrientKeys = ['calories', 'protein', 'carbohydrates', 'fat', 'fiber', 'sugar', 'sodium']
+
+function changePortion(food, event) {
+  const previous = Number(food.portion)
+  const next = Number(event.target.value)
+  if (!Number.isFinite(next) || next <= 0 || next > 5000) {
+    event.target.value = previous
+    showError(language('Enter a valid portion between 1 and 5000.', 'Masukkan porsi yang valid antara 1 dan 5000.'))
+    return
+  }
+  if (Number.isFinite(previous) && previous > 0) {
+    for (const key of nutrientKeys) food[key] = Number((num(food[key]) * next / previous).toFixed(2))
+  }
+  food.portion = next
+}
 
 function removeFood(index) {
   foods.value.splice(index, 1)
@@ -74,13 +90,13 @@ function addFood() {
     name: language('Additional Food', 'Makanan Tambahan'),
     portion: 100,
     portion_unit: 'gram',
-    calories: 150,
-    protein: 5,
-    carbohydrates: 20,
-    fat: 5,
-    fiber: 2,
-    sugar: 2,
-    sodium: 100,
+    calories: 0,
+    protein: 0,
+    carbohydrates: 0,
+    fat: 0,
+    fiber: 0,
+    sugar: 0,
+    sodium: 0,
     description: '',
     confidence: null,
   })
@@ -111,8 +127,13 @@ async function load() {
 }
 
 async function save() {
-  if (!auth.user || foods.value.length === 0) {
+  if (saving.value) return
+  if (!auth.user || !scan.value || foods.value.length === 0) {
     showError(t('no_result'))
+    return
+  }
+  if (foods.value.some(f => !String(f.name || '').trim() || !Number.isFinite(Number(f.portion)) || Number(f.portion) <= 0 || nutrientKeys.some(key => f[key] === '' || !Number.isFinite(Number(f[key])) || Number(f[key]) < 0))) {
+    showError(language('Review food names, portions and nutrition values before saving.', 'Periksa nama makanan, porsi, dan nilai nutrisi sebelum menyimpan.'))
     return
   }
   saving.value = true
@@ -269,7 +290,7 @@ onMounted(load)
           <div class="spread" style="margin-bottom: 10px">
             <strong>
               Item #{{ idx + 1 }}
-              <span v-if="f.confidence" class="badge badge-accent" style="margin-left: 4px">
+              <span v-if="f.confidence != null" class="badge badge-accent" style="margin-left: 4px">
                 {{ t('scan_confidence') }} {{ Math.round(num(f.confidence) * 100) }}%
               </span>
             </strong>
@@ -285,7 +306,7 @@ onMounted(load)
             <div class="form-row" style="gap: 10px">
               <div class="field" style="margin: 0">
                 <label class="field-label">{{ t('edit_portion') }}</label>
-                <input v-model.number="f.portion" type="number" min="1" class="input" />
+                <input :value="f.portion" type="number" min="1" max="5000" step="0.1" class="input" @change="changePortion(f, $event)" />
               </div>
               <div class="field" style="margin: 0">
                 <label class="field-label">{{ t('portion_unit') }}</label>
@@ -315,8 +336,12 @@ onMounted(load)
               <input v-model.number="f.fiber" type="number" step="0.1" min="0" class="input" />
             </div>
             <div class="field" style="margin: 0">
-              <label class="field-label">{{ t('sodium') }}</label>
+              <label class="field-label">{{ t('sodium') }} (mg)</label>
               <input v-model.number="f.sodium" type="number" step="1" min="0" class="input" />
+            </div>
+            <div class="field" style="margin: 0">
+              <label class="field-label">{{ t('sugar') }} (g)</label>
+              <input v-model.number="f.sugar" type="number" step="0.1" min="0" class="input" />
             </div>
           </div>
         </div>
@@ -478,4 +503,6 @@ onMounted(load)
     flex-direction: column;
   }
 }
+/* Responsive feature layout */
+@media screen and (max-width:767px){.macro-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}.macro-inputs>*{min-width:0}}
 </style>

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { adminUserStats, updateProfile } from '@/services/data'
@@ -9,185 +9,50 @@ import { formatDateTime } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
 import AppModal from '@/components/AppModal.vue'
 
-const { t, lang } = useI18n()
-const auth = useAuthStore()
-
-const search = ref('')
-const roleFilter = ref('')
-const loading = ref(true)
-const users = ref([])
-const busyId = ref(null)
-
-const resetOpen = ref(false)
-const resetTarget = ref(null)
-const newPassword = ref('')
-const resetting = ref(false)
-
-const roleOptions = ['', 'user', 'admin']
-
-async function load() {
-  loading.value = true
-  try {
-    users.value = await adminUserStats(search.value.trim(), roleFilter.value)
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    loading.value = false
-  }
-}
-
-async function changeRole(user, role) {
-  if (user.role === role) return
-  busyId.value = user.id
-  try {
-    await updateProfile(user.id, { role })
-    user.role = role
-    showSuccess(t('save_success'))
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    busyId.value = null
-  }
-}
-
-function openReset(user) {
-  resetTarget.value = user
-  newPassword.value = ''
-  resetOpen.value = true
-}
-
-async function submitReset() {
-  if (!resetTarget.value || newPassword.value.length < 8) {
-    showError(t('admin_new_password') + ' ≥ 8')
-    return
-  }
-  resetting.value = true
-  try {
-    await apiRequest('/api/admin-reset-password', {
-      method: 'POST',
-      body: { userId: resetTarget.value.id, newPassword: newPassword.value },
-    })
-    showSuccess(t('save_success'))
-    resetOpen.value = false
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    resetting.value = false
-  }
-}
-
+const {t,lang}=useI18n()
+const auth=useAuthStore()
+const tr=(id,en)=>lang.value==='en'?en:id
+const search=ref(''),roleFilter=ref(''),loading=ref(true),error=ref(false),users=ref([]),page=ref(1),pageSize=ref(15),busyId=ref(null)
+const detailOpen=ref(false),detailTarget=ref(null),roleOpen=ref(false),roleTarget=ref(null),nextRole=ref(''),roleConfirmation=ref(false)
+const resetOpen=ref(false),resetTarget=ref(null),newPassword=ref(''),confirmPassword=ref(''),showPassword=ref(false),resetting=ref(false)
+let requestId=0
+const totalPages=computed(()=>Math.max(1,Math.ceil(users.value.length/pageSize.value)))
+const visibleUsers=computed(()=>users.value.slice((page.value-1)*pageSize.value,page.value*pageSize.value))
+const normalUsers=computed(()=>users.value.filter(u=>u.role==='user').length)
+const admins=computed(()=>users.value.filter(u=>u.role==='admin').length)
+const passwordBytes=computed(()=>new TextEncoder().encode(newPassword.value).length)
+const validPassword=computed(()=>newPassword.value.length>=12&&passwordBytes.value<=72&&!!newPassword.value.trim()&&newPassword.value===confirmPassword.value)
+const format=value=>Number(value||0).toLocaleString(lang.value==='en'?'en-US':'id-ID')
+const canManage=user=>!!auth.isAdmin&&!!user&&user.id!==auth.user?.id
+async function load(){const id=++requestId;loading.value=true;error.value=false;try{const data=await adminUserStats(search.value.trim().slice(0,150),roleFilter.value);if(id!==requestId)return;users.value=data||[];page.value=1}catch(err){if(id===requestId){users.value=[];error.value=true;showError(err.message)}}finally{if(id===requestId)loading.value=false}}
+function resetFilters(){search.value='';roleFilter.value='';void load()}
+function openDetail(user){detailTarget.value=user;detailOpen.value=true}
+function openRole(user){if(!canManage(user)||busyId.value)return;roleTarget.value=user;nextRole.value=user.role==='admin'?'user':'admin';roleConfirmation.value=false;roleOpen.value=true}
+async function changeRole(){const user=roleTarget.value,role=nextRole.value;if(!canManage(user)||!roleConfirmation.value||busyId.value||!['user','admin'].includes(role)||user.role===role)return;busyId.value=user.id;try{const updated=await updateProfile(user.id,{role});if(!updated||updated.role!==role)throw new Error(tr('Perubahan role tidak berhasil diverifikasi.','Role change could not be verified.'));user.role=updated.role;roleOpen.value=false;showSuccess(t('save_success'));await load()}catch(err){showError(err.message)}finally{busyId.value=null}}
+function openReset(user){if(!canManage(user)||user.role!=='user'||resetting.value)return;resetTarget.value=user;newPassword.value='';confirmPassword.value='';showPassword.value=false;resetOpen.value=true}
+async function submitReset(){if(!canManage(resetTarget.value)||resetTarget.value.role!=='user'||!validPassword.value||resetting.value)return;resetting.value=true;try{const result=await apiRequest('/api/admin-reset-password',{method:'POST',body:{userId:resetTarget.value.id,newPassword:newPassword.value}});if(!result?.success)throw new Error(tr('Reset password gagal.','Password reset failed.'));resetOpen.value=false;newPassword.value='';confirmPassword.value='';showSuccess(tr('Password pengguna berhasil diperbarui.','User password updated successfully.'));if(result.data?.activityRecorded===false)showError(tr('Password berubah, tetapi log aktivitas tidak dapat disimpan.','Password changed, but the activity log could not be recorded.'))}catch(err){showError(err.message)}finally{resetting.value=false}}
+watch(pageSize,()=>{page.value=1})
+watch(resetOpen,value=>{if(!value){newPassword.value='';confirmPassword.value='';showPassword.value=false}})
 onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('users_title') }}</h1>
-        <p class="page-sub">{{ t('users_subtitle') }}</p>
-      </div>
-    </div>
-
-    <section class="card">
-      <div class="card-body">
-        <div class="inline">
-          <div class="search-pill">
-            <AppIcon name="search" :size="16" />
-            <input v-model="search" type="text" :placeholder="t('admin_search_users')" @keyup.enter="load" />
-          </div>
-          <select v-model="roleFilter" class="select" style="width: auto">
-            <option v-for="r in roleOptions" :key="r" :value="r">{{ r === '' ? t('admin_all_roles') : r }}</option>
-          </select>
-          <button type="button" class="btn btn-primary btn-sm" @click="load">{{ t('filter') }}</button>
-          <button type="button" class="btn btn-soft btn-sm" @click="search = ''; roleFilter = ''; load()">{{ t('reset') }}</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>{{ t('user_col') }}</th>
-              <th>{{ t('admin_role') }}</th>
-              <th>{{ t('counts_col') }}</th>
-              <th>{{ t('registered_col') }}</th>
-              <th>{{ t('admin_last_activity') }}</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="6" class="empty">{{ t('loading') }}</td></tr>
-            <tr v-else-if="users.length === 0"><td colspan="6" class="empty">{{ t('no_users_found') }}</td></tr>
-            <template v-else>
-              <tr v-for="u in users" :key="u.id">
-                <td>
-                  <div class="strong">{{ u.name || '—' }}</div>
-                  <div class="text-xs muted">{{ u.email }}</div>
-                </td>
-                <td>
-                  <span class="badge" :class="u.role === 'admin' ? 'badge-accent' : ''">{{ u.role }}</span>
-                </td>
-                <td class="text-sm">{{ u.scan_count }} / {{ u.food_log_count }} / {{ u.water_log_count }}</td>
-                <td class="text-xs muted">{{ formatDateTime(u.created_at, lang) }}</td>
-                <td class="text-xs muted">{{ u.last_activity_at ? formatDateTime(u.last_activity_at, lang) : '—' }}</td>
-                <td>
-                  <div class="row-actions">
-                    <button
-                      type="button"
-                      class="btn btn-soft btn-sm"
-                      :disabled="busyId === u.id || u.id === auth.user?.id"
-                      @click="changeRole(u, u.role === 'admin' ? 'user' : 'admin')"
-                    >
-                      {{ u.role === 'admin' ? t('set_user') : t('set_admin') }}
-                    </button>
-                    <button type="button" class="btn btn-secondary btn-sm" @click="openReset(u)">
-                      <AppIcon name="lock" :size="13" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <AppModal v-model="resetOpen" :title="t('reset_pw_title')">
-      <p class="note">{{ t('account') }}: <strong>{{ resetTarget?.email }}</strong></p>
-      <div class="field">
-        <label class="field-label">{{ t('admin_new_password') }}</label>
-        <input v-model="newPassword" type="text" class="input" autocomplete="off" />
-      </div>
-      <template #footer>
-        <button type="button" class="btn btn-secondary" @click="resetOpen = false">{{ t('cancel') }}</button>
-        <button type="button" class="btn btn-primary" :disabled="resetting" @click="submitReset">
-          {{ resetting ? t('loading') : t('save') }}
-        </button>
-      </template>
-    </AppModal>
-  </div>
+<div class="page admin-users-page">
+ <header class="page-header"><div><span class="eyebrow">ADMIN CONSOLE / USERS</span><h1>{{tr('Manajemen pengguna','User management')}}</h1><p class="page-sub">{{tr('Tinjau akun, aktivitas pencatatan, dan hak akses pengguna.','Review accounts, logging activity and user access permissions.')}}</p></div><button class="btn btn-secondary" :disabled="loading" @click="load"><AppIcon name="refresh" :size="17" />{{tr('Perbarui data','Refresh data')}}</button></header>
+ <div class="user-metrics"><article v-for="item in [{icon:'users',label:tr('Akun dalam hasil','Accounts in results'),value:users.length},{icon:'user',label:tr('Pengguna biasa','Regular users'),value:normalUsers},{icon:'shield',label:'Administrator',value:admins}]" :key="item.label" class="card user-metric"><span class="user-icon"><AppIcon :name="item.icon" :size="22" /></span><div><span>{{item.label}}</span><strong>{{loading||error?'—':format(item.value)}}</strong></div></article></div>
+ <section class="card card-body stack"><h2 class="card-title">{{tr('Pencarian dan filter','Search and filters')}}</h2><form class="user-filter" @submit.prevent="load"><label class="field"><span class="field-label">{{tr('Nama atau email','Name or email')}}</span><div class="user-search"><AppIcon name="search" :size="18" /><input v-model="search" type="search" maxlength="150" :placeholder="tr('Cari pengguna...','Search users...')" /></div></label><label class="field"><span class="field-label">{{tr('Hak akses','Access role')}}</span><select v-model="roleFilter" class="select"><option value="">{{tr('Semua role','All roles')}}</option><option value="user">User</option><option value="admin">Administrator</option></select></label><div class="user-filter-actions"><button class="btn btn-primary" type="submit" :disabled="loading">{{tr('Terapkan','Apply')}}</button><button class="btn btn-secondary" type="button" :disabled="loading" @click="resetFilters">{{t('reset')}}</button></div></form></section>
+ <section class="card"><div class="card-header user-table-header"><div><h2 class="card-title">{{tr('Daftar pengguna','User directory')}}</h2><p class="note">{{loading?t('loading'):error?tr('Data tidak tersedia','Data unavailable'):format(users.length)+' '+tr('akun dimuat','accounts loaded')}}</p></div><label class="user-page-size"><span class="note">{{tr('Baris per halaman','Rows per page')}}</span><select v-model.number="pageSize" class="select" :aria-label="tr('Baris per halaman','Rows per page')"><option v-for="n in [10,15,25,50]" :key="n" :value="n">{{n}}</option></select></label></div>
+ <div v-if="error" class="card-body stack" role="alert"><strong>{{tr('Daftar pengguna gagal dimuat.','User directory could not be loaded.')}}</strong><button class="btn btn-secondary" @click="load">{{tr('Coba lagi','Retry')}}</button></div><div v-else class="table-scroll"><table class="table user-table"><thead><tr><th>{{tr('Pengguna','User')}}</th><th>Role</th><th>Scan</th><th>Diary</th><th>{{tr('Hidrasi','Water')}}</th><th>{{tr('Registrasi','Registered')}}</th><th>{{tr('Aktivitas terakhir','Last activity')}}</th><th>{{tr('Tindakan','Actions')}}</th></tr></thead><tbody><tr v-if="loading"><td colspan="8" class="empty">{{t('loading')}}</td></tr><tr v-else-if="!visibleUsers.length"><td colspan="8" class="empty">{{t('no_users_found')}}</td></tr><template v-else><tr v-for="user in visibleUsers" :key="user.id"><td><div class="user-identity"><span class="user-avatar">{{(user.name||user.email||'U').charAt(0).toUpperCase()}}</span><div><strong>{{user.name||'User'}}</strong><small>{{user.email}}</small><small v-if="user.id===auth.user?.id" class="self-label">{{tr('Akun Anda','Your account')}}</small></div></div></td><td><span class="role-label" :class="{admin:user.role==='admin'}">{{user.role}}</span></td><td>{{format(user.scan_count)}}</td><td>{{format(user.food_log_count)}}</td><td>{{format(user.water_log_count)}}</td><td class="date-cell">{{formatDateTime(user.created_at,lang)}}</td><td class="date-cell">{{user.last_activity_at?formatDateTime(user.last_activity_at,lang):'—'}}</td><td><div class="user-actions"><button class="btn btn-secondary btn-sm" @click="openDetail(user)">{{tr('Detail','Details')}}</button><button class="btn btn-secondary btn-sm" :disabled="!canManage(user)||!!busyId" @click="openRole(user)">{{tr('Role','Role')}}</button><button class="btn btn-secondary btn-sm" :disabled="!canManage(user)||user.role!=='user'||resetting" :aria-label="tr('Reset password','Reset password')+' '+user.email" @click="openReset(user)"><AppIcon name="lock" :size="15" /></button></div></td></tr></template></tbody></table></div>
+ <div v-if="!loading&&!error" class="user-pagination"><span class="note">{{users.length?(page-1)*pageSize+1:0}}–{{Math.min(page*pageSize,users.length)}} / {{format(users.length)}}</span><div class="inline"><button class="btn btn-secondary btn-sm" :disabled="page<=1" @click="page--"><AppIcon name="chevron-left" :size="16" />{{tr('Sebelumnya','Previous')}}</button><span class="note">{{page}} / {{totalPages}}</span><button class="btn btn-secondary btn-sm" :disabled="page>=totalPages" @click="page++">{{tr('Berikutnya','Next')}}<AppIcon name="chevron-right" :size="16" /></button></div></div></section>
+ <p class="note">{{tr('Statistik dan pagination mencakup akun yang berhasil dikembalikan oleh database. Batas hasil database dapat membatasi jumlah akun yang dimuat.','Statistics and pagination cover accounts returned by the database. Database response limits may restrict the number of loaded accounts.')}}</p>
+ <AppModal v-model="detailOpen" :title="tr('Detail akun','Account details')"><div v-if="detailTarget" class="stack"><div class="user-detail-heading"><span class="user-avatar large">{{(detailTarget.name||detailTarget.email||'U').charAt(0).toUpperCase()}}</span><div><h2>{{detailTarget.name||'User'}}</h2><p class="muted">{{detailTarget.email}}</p></div></div><div v-for="item in [{label:'ID',value:detailTarget.id},{label:'Role',value:detailTarget.role},{label:tr('Registrasi','Registered'),value:formatDateTime(detailTarget.created_at,lang)},{label:tr('Aktivitas terakhir','Last activity'),value:detailTarget.last_activity_at?formatDateTime(detailTarget.last_activity_at,lang):'—'},{label:'Food Scan',value:format(detailTarget.scan_count)},{label:'Food Diary',value:format(detailTarget.food_log_count)},{label:tr('Catatan hidrasi','Hydration records'),value:format(detailTarget.water_log_count)}]" :key="item.label" class="user-detail-row"><span>{{item.label}}</span><strong>{{item.value}}</strong></div></div><template #footer><button class="btn btn-secondary" @click="detailOpen=false">{{tr('Tutup','Close')}}</button></template></AppModal>
+ <AppModal v-model="roleOpen" :title="tr('Konfirmasi perubahan role','Confirm role change')"><div class="stack"><p>{{roleTarget?.email}}</p><div class="role-change"><span>{{roleTarget?.role}}</span><AppIcon name="chevron-right" :size="19" /><strong>{{nextRole}}</strong></div><p class="note">{{nextRole==='admin'?tr('Role administrator memberikan akses pengelolaan akun dan informasi operasional sistem. Berikan hanya kepada pihak yang berwenang.','The administrator role grants access to account management and system operational information. Assign it only to authorized personnel.'):tr('Akses administrator akun ini akan dicabut.','Administrator access for this account will be removed.')}}</p><label class="checkbox-row"><input v-model="roleConfirmation" type="checkbox" :disabled="!!busyId" />{{tr('Saya mengonfirmasi perubahan hak akses ini.','I confirm this access permission change.')}}</label></div><template #footer><button class="btn btn-secondary" :disabled="!!busyId" @click="roleOpen=false">{{t('cancel')}}</button><button class="btn btn-primary" :disabled="!roleConfirmation||!!busyId" @click="changeRole">{{busyId?t('loading'):tr('Ubah role','Change role')}}</button></template></AppModal>
+ <AppModal v-model="resetOpen" :title="tr('Reset password pengguna','Reset user password')"><form class="stack" @submit.prevent="submitReset"><p class="note">{{tr('Akun tujuan','Target account')}}: <strong>{{resetTarget?.email}}</strong></p><p class="note">{{tr('Gunakan password sementara yang unik. Jangan menggunakan password yang sama dengan akun lain.','Use a unique temporary password. Do not reuse another account’s password.')}}</p><label class="field"><span class="field-label">{{tr('Password baru','New password')}}</span><input v-model="newPassword" :type="showPassword?'text':'password'" class="input" autocomplete="new-password" minlength="12" :disabled="resetting" /></label><label class="field"><span class="field-label">{{tr('Konfirmasi password','Confirm password')}}</span><input v-model="confirmPassword" :type="showPassword?'text':'password'" class="input" autocomplete="new-password" :disabled="resetting" /></label><label class="checkbox-row"><input v-model="showPassword" type="checkbox" />{{tr('Tampilkan password','Show password')}}</label><p class="note">{{tr('Minimal 12 karakter, maksimal 72 byte UTF-8, dan kedua password harus sama.','At least 12 characters, no more than 72 UTF-8 bytes, and both passwords must match.')}}</p><p v-if="confirmPassword&&newPassword!==confirmPassword" class="password-error">{{tr('Konfirmasi password tidak cocok.','Passwords do not match.')}}</p></form><template #footer><button class="btn btn-secondary" :disabled="resetting" @click="resetOpen=false">{{t('cancel')}}</button><button class="btn btn-primary" :disabled="!validPassword||resetting" @click="submitReset">{{resetting?t('loading'):tr('Reset password','Reset password')}}</button></template></AppModal>
+</div>
 </template>
 
 <style scoped>
-.search-pill {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  padding: 9px 14px;
-  color: var(--muted);
-  min-width: 260px;
-}
-.search-pill input {
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: inherit;
-  font-size: 0.9rem;
-  color: var(--text);
-  width: 100%;
-}
+.admin-users-page{gap:22px}.user-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.user-metric{display:flex;align-items:center;gap:14px;padding:18px}.user-icon,.user-avatar{width:45px;height:45px;border-radius:12px;display:grid;place-items:center;color:var(--navy);background:var(--pale);flex-shrink:0}.user-metric>div{display:flex;flex-direction:column;gap:7px;min-width:0}.user-metric>div>span{font-size:.76rem;color:var(--muted)}.user-metric strong{font-size:1.8rem;line-height:1.2;letter-spacing:-.05em}.user-filter{display:grid;grid-template-columns:minmax(180px,1.5fr) minmax(130px,1fr) auto;align-items:end;gap:12px}.user-filter .field{margin:0;min-width:0}.user-search{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--muted)}.user-search:focus-within{border-color:var(--navy)}.user-search input{width:100%;min-width:0;outline:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:.84rem}.user-filter-actions,.user-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.user-table-header{flex-wrap:wrap;gap:12px}.user-table-header p{margin:5px 0 0}.user-page-size{display:flex;gap:8px;align-items:center}.user-page-size select{width:auto;min-width:65px}.user-table{min-width:980px;font-size:.78rem}.user-identity{display:flex;align-items:center;gap:10px;min-width:180px}.user-avatar{width:37px;height:37px;font-weight:800}.user-identity>div{display:flex;flex-direction:column;gap:4px;max-width:230px;overflow-wrap:anywhere}.user-identity small{font-size:.69rem;color:var(--muted)}.user-identity .self-label{color:var(--navy);font-weight:700}.role-label{display:inline-flex;border-radius:6px;padding:5px 8px;font-size:.68rem;font-weight:700;background:var(--surface-2);color:var(--muted)}.role-label.admin{background:var(--pale);color:var(--navy)}.date-cell{font-size:.71rem;color:var(--muted);white-space:nowrap}.user-actions{min-width:165px}.user-pagination{padding:15px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--border)}.user-detail-heading{display:flex;gap:13px;align-items:center}.user-avatar.large{width:56px;height:56px;font-size:1.3rem}.user-detail-heading h2{font-size:1.1rem;margin:0 0 5px}.user-detail-heading p{font-size:.8rem;margin:0;overflow-wrap:anywhere}.user-detail-row{display:flex;gap:14px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);font-size:.8rem}.user-detail-row>span{color:var(--muted)}.user-detail-row>strong{max-width:65%;text-align:right;overflow-wrap:anywhere}.role-change{display:flex;align-items:center;justify-content:center;gap:15px;padding:18px;background:var(--surface-2);border-radius:12px;font-size:1.05rem}.role-change strong{color:var(--navy)}.password-error{font-size:.75rem;color:var(--danger)}@media(max-width:1000px){.user-filter{grid-template-columns:1fr 1fr}.user-filter-actions{grid-column:1/-1}.user-filter-actions>*{flex:1;justify-content:center}}@media(max-width:600px){.user-metrics{grid-template-columns:1fr;gap:9px}.user-metric{padding:12px}.user-metric>div{flex:1;flex-direction:row;align-items:center;justify-content:space-between}.user-metric strong{font-size:1.35rem}.user-filter{grid-template-columns:1fr}.user-pagination{justify-content:center}.user-pagination>.inline{width:100%;justify-content:space-between}}
+/* Responsive admin layout */
+@media screen and (max-width:1023px){.user-filter,.user-metrics{grid-template-columns:minmax(0,1fr)}.user-filter>*{min-width:0}.user-table-header,.user-pagination,.user-filter-actions{flex-wrap:wrap}.card:has(.user-table){min-width:0;max-width:100%;overflow-x:auto}}
 </style>

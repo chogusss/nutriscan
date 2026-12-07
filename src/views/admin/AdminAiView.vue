@@ -1,98 +1,63 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
-import { apiRequest } from '@/lib/api'
-import { showError } from '@/lib/toast'
+import { getAdminAiUsage, getAdminAiStatus, testAdminAiConnection, formatAdminNumber } from '@/services/admin'
 import AppIcon from '@/components/AppIcon.vue'
 
-const { t } = useI18n()
-
-const status = ref(null)
-const testing = ref(false)
-const testResult = ref(null)
-const loading = ref(true)
-
-async function load() {
-  loading.value = true
-  try {
-    const res = await apiRequest('/api/ai-status')
-    status.value = res.data
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    loading.value = false
-  }
-}
-
-async function test() {
-  testing.value = true
-  testResult.value = null
-  try {
-    const res = await apiRequest('/api/ai-test', { method: 'POST' })
-    testResult.value = res.data
-  } catch (err) {
-    testResult.value = { ok: false, message: err.message }
-  } finally {
-    testing.value = false
-  }
-}
-
-onMounted(load)
+const {t,lang}=useI18n()
+const tr=(id,en)=>lang.value==='en'?en:id
+const period=ref(7),usage=ref(null),status=ref(null),usageLoading=ref(true),statusLoading=ref(true),usageError=ref(false),statusError=ref(false),testing=ref(false),testResult=ref(null),testError=ref(false),lastUpdated=ref(null)
+let requestId=0
+const fmt=value=>formatAdminNumber(value,lang.value==='en'?'en-US':'id-ID')
+const cards=computed(()=>[
+ {key:'total_requests',label:tr('Total permintaan','Total requests'),icon:'activity',color:'green',desc:tr('Konsumsi kuota selama periode','Quota consumption during period')},
+ {key:'scan_requests',label:'Food Scan AI',icon:'scan',color:'blue',desc:tr('Permintaan analisis makanan','Food analysis requests')},
+ {key:'chat_requests',label:'Nutrition Assistant',icon:'sparkles',color:'purple',desc:tr('Permintaan percakapan AI','AI conversation requests')},
+ {key:'active_accounts',label:tr('Akun aktif AI','Active AI accounts'),icon:'users',color:'amber',desc:tr('Akun unik yang menggunakan kuota','Unique accounts consuming quota')}
+])
+const daily=computed(()=>usage.value?.daily||[])
+const chartMax=computed(()=>Math.max(1,...daily.value.map(row=>Number(row.food_scan)+Number(row.nutrition_chat))))
+const chartTicks=computed(()=>Array.from({length:5},(_,i)=>Math.round(chartMax.value*(4-i)/4)))
+const chartWidth=computed(()=>Math.max(620,daily.value.length*30))
+const barHeight=value=>Math.max(0,Number(value)||0)/chartMax.value*100
+const hasUsage=computed(()=>Number(usage.value?.total_requests)>0)
+const formattedUpdated=computed(()=>lastUpdated.value?lastUpdated.value.toLocaleTimeString(lang.value==='en'?'en-GB':'id-ID',{hour:'2-digit',minute:'2-digit'}):'')
+const configuration=computed(()=>status.value?[
+ {label:'Provider',value:status.value.provider},
+ {label:'Adapter',value:status.value.active_adapter},
+ {label:'Model',value:status.value.model},
+ {label:'API format',value:status.value.api_format},
+ {label:'Endpoint host',value:status.value.endpoint_host},
+ {label:'Timeout',value:status.value.timeout_sec==null?null:status.value.timeout_sec+' s'},
+ {label:'Max retries',value:status.value.max_retries},
+ {label:'API Key',value:status.value.api_key_set?tr('Terkonfigurasi','Configured'):tr('Belum dikonfigurasi','Not configured')}
+]:[])
+async function loadUsage(){const id=++requestId;usageLoading.value=true;usageError.value=false;try{const data=await getAdminAiUsage(period.value);if(id!==requestId)return;usage.value=data;lastUpdated.value=new Date()}catch{if(id===requestId){usage.value=null;usageError.value=true}}finally{if(id===requestId)usageLoading.value=false}}
+async function loadStatus(){statusLoading.value=true;statusError.value=false;try{status.value=await getAdminAiStatus()}catch{status.value=null;statusError.value=true}finally{statusLoading.value=false}}
+async function refresh(){if(usageLoading.value||statusLoading.value)return;await Promise.all([loadUsage(),loadStatus()])}
+async function test(){if(testing.value)return;testing.value=true;testResult.value=null;testError.value=false;try{testResult.value=await testAdminAiConnection()}catch{testError.value=true}finally{testing.value=false}}
+watch(period,loadUsage)
+onMounted(()=>{void loadUsage();void loadStatus()})
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('admin_console') }}</h1>
-        <p class="page-sub">{{ t('admin_console_sub') }}</p>
-      </div>
-      <span v-if="status" class="badge" :class="status.using_mock_mode ? 'badge-warn' : 'badge-accent'">
-        <AppIcon name="cpu" :size="13" />
-        {{ status.using_mock_mode ? t('mock_mode') : t('live_api') }}
-      </span>
-    </div>
-
-    <div class="grid grid-2" style="align-items: start">
-      <section class="card">
-        <div class="card-header"><span class="card-title">{{ t('ai_config_summary') }}</span></div>
-        <div class="card-body stack">
-          <template v-if="status">
-            <div class="spread text-sm"><span class="muted">{{ t('ai_engine_status') }}</span><strong>{{ status.active_adapter }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Provider</span><strong>{{ status.provider }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Format</span><strong>{{ status.api_format }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Model</span><strong>{{ status.model }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Host</span><strong>{{ status.endpoint_host }}</strong></div>
-            <div class="spread text-sm"><span class="muted">Timeout</span><strong>{{ status.timeout_sec }}s</strong></div>
-            <div class="spread text-sm"><span class="muted">Retries</span><strong>{{ status.max_retries }}</strong></div>
-            <div class="spread text-sm">
-              <span class="muted">API Key</span>
-              <strong>{{ status.api_key_set ? t('ai_configured') : t('ai_not_set') }}</strong>
-            </div>
-          </template>
-          <div v-else class="alert">{{ loading ? t('loading') : t('no_result') }}</div>
-
-          <button type="button" class="btn btn-primary" :disabled="testing" @click="test">
-            <AppIcon name="sparkle" :size="15" />
-            {{ testing ? t('loading') : t('settings_ai_test') }}
-          </button>
-
-          <div v-if="testResult" class="alert" :class="testResult.ok ? 'alert-accent' : 'alert-danger'">
-            <strong>{{ testResult.ok ? t('ai_test_ok') : t('ai_test_fail') }}</strong>
-            <div class="text-sm">{{ testResult.message }}</div>
-            <div v-if="testResult.latency_ms" class="text-xs muted">{{ testResult.latency_ms }} ms</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-header"><span class="card-title">{{ t('access_security_policy') }}</span></div>
-        <div class="card-body stack-sm">
-          <div class="alert"><AppIcon name="shield" :size="14" /> {{ t('admin_policy_1') }}</div>
-          <div class="alert"><AppIcon name="settings" :size="14" /> {{ t('admin_policy_2') }}</div>
-          <div class="alert"><AppIcon name="lock" :size="14" /> {{ t('admin_policy_3') }}</div>
-        </div>
-      </section>
-    </div>
-  </div>
+<div class="page admin-ai-page">
+ <header class="page-header ai-heading"><div><span class="eyebrow">ADMIN CONSOLE / AI SERVICES</span><h1>{{tr('Layanan dan monitoring AI','AI services and monitoring')}}</h1><p class="page-sub">{{tr('Pantau konsumsi kuota, konfigurasi provider, dan konektivitas layanan AI.','Monitor quota consumption, provider configuration and AI connectivity.')}}</p></div><button class="btn btn-secondary" :disabled="usageLoading||statusLoading" @click="refresh"><AppIcon name="refresh" :size="17" />{{tr('Perbarui data','Refresh data')}}</button></header>
+ <section class="ai-status-banner"><span class="ai-banner-icon"><AppIcon name="cpu" :size="29" /></span><div><span class="ai-banner-label">AI SERVICE CONFIGURATION</span><h2>{{statusLoading?tr('Memuat konfigurasi','Loading configuration'):statusError?tr('Konfigurasi tidak tersedia','Configuration unavailable'):status?.using_mock_mode?tr('Mode demonstrasi','Demo mode'):tr('Provider AI dikonfigurasi','AI provider configured')}}</h2><p>{{status?.using_mock_mode?tr('Mode simulasi bukan hasil analisis AI aktual.','Mock mode does not provide actual AI analysis.'):tr('Status konfigurasi tidak membuktikan konektivitas. Jalankan pengujian untuk memeriksa respons provider.','Configuration status does not establish connectivity. Run a test to check the provider response.')}}</p></div><span class="ai-mode" :class="{mock:status?.using_mock_mode}">{{statusLoading?'LOADING':statusError?'UNAVAILABLE':status?.using_mock_mode?'MOCK MODE':'LIVE CONFIG'}}</span></section>
+ <div class="ai-period-row"><div><h2>{{tr('Statistik penggunaan','Usage statistics')}}</h2><p class="note">{{usage?usage.start_date+' / '+usage.end_date+' · WIB':tr('Periode berdasarkan zona waktu Asia/Jakarta','Period based on Asia/Jakarta timezone')}}<template v-if="formattedUpdated&&!usageError"> · {{tr('Diperbarui','Updated')}} {{formattedUpdated}}</template></p></div><div class="segmented"><button v-for="n in [7,14,30,90]" :key="n" type="button" :class="{active:period===n}" :aria-pressed="period===n" @click="period=n">{{n}} {{tr('hari','days')}}</button></div></div>
+ <div v-if="usageLoading" class="card card-body stack" role="status"><div class="skeleton" style="height:120px" /><span class="note">{{t('loading')}}</span></div>
+ <section v-else-if="usageError" class="card card-body stack" role="alert"><strong>{{tr('Statistik penggunaan belum tersedia','Usage statistics unavailable')}}</strong><p class="note">{{tr('Periksa koneksi database, hak akses administrator, dan penerapan migrasi AI versi 3 serta 4.','Check the database connection, administrator permissions and AI migrations v3 and v4.')}}</p><button class="btn btn-secondary" @click="loadUsage">{{tr('Coba lagi','Retry')}}</button></section>
+ <template v-else-if="usage"><div class="ai-stat-grid"><article v-for="item in cards" :key="item.key" class="card ai-stat-card"><span class="ai-icon" :class="item.color"><AppIcon :name="item.icon" :size="22" /></span><span class="ai-stat-label">{{item.label}}</span><strong class="ai-stat-value">{{fmt(usage[item.key])}}</strong><span class="note">{{item.desc}}</span></article></div>
+ <div class="ai-analysis-grid"><section class="card"><div class="card-header ai-chart-header"><div><h2 class="card-title">{{tr('Tren penggunaan harian','Daily usage trend')}}</h2><p class="note">{{tr('Konsumsi kuota per fitur AI','Quota consumption by AI feature')}}</p></div><div class="ai-legend"><span><i class="scan-dot"/>Food Scan</span><span><i class="chat-dot"/>AI Assistant</span></div></div><div class="card-body"><div class="usage-chart-scroll"><div class="usage-chart" :style="{minWidth:chartWidth+'px'}"><div class="chart-axis"><span v-for="(tick,i) in chartTicks" :key="i">{{fmt(tick)}}</span></div><div class="chart-area"><div class="chart-gridlines"><i v-for="n in 5" :key="n" /></div><div class="chart-bars"><div v-for="(row,i) in daily" :key="row.usage_date" class="chart-day" :title="row.usage_date+' | Scan: '+row.food_scan+' | Chat: '+row.nutrition_chat"><div class="chart-bar-stack" :aria-label="row.usage_date+' Scan '+row.food_scan+' Chat '+row.nutrition_chat"><i class="chat-bar" :style="{height:barHeight(row.nutrition_chat)+'%'}"/><i class="scan-bar" :style="{height:barHeight(row.food_scan)+'%'}"/></div><span class="chart-date">{{daily.length<=14||i%Math.ceil(daily.length/10)===0?row.usage_date.slice(5):''}}</span></div></div></div></div></div><p v-if="!hasUsage" class="chart-empty note">{{tr('Belum ada konsumsi kuota pada periode ini.','No quota consumption during this period.')}}</p><p class="note chart-footnote">{{tr('Angka mencakup kuota yang dikonsumsi, termasuk permintaan yang gagal setelah kuota dialokasikan.','Counts include consumed quota, including requests that fail after allocation.')}}</p></div></section>
+ <section class="card card-body stack"><div class="spread"><h2 class="card-title">{{tr('Penggunaan hari ini','Today’s usage')}}</h2><span class="ai-icon green"><AppIcon name="activity" :size="20" /></span></div><strong class="ai-today-value">{{fmt(usage.requests_today)}}</strong><span class="note">{{tr('Total kuota dikonsumsi hari ini','Total quota consumed today')}}</span><div class="ai-detail-row"><span>Food Scan</span><strong>{{fmt(usage.scan_requests_today)}}</strong></div><div class="ai-detail-row"><span>AI Assistant</span><strong>{{fmt(usage.chat_requests_today)}}</strong></div><div class="ai-limit-box"><span class="note">{{tr('Akun mencapai batas harian','Accounts at daily limit')}}</span><div class="ai-detail-row"><span>Food Scan</span><strong>{{fmt(usage.accounts_at_scan_limit)}}</strong></div><div class="ai-detail-row"><span>AI Assistant</span><strong>{{fmt(usage.accounts_at_chat_limit)}}</strong></div></div></section></div>
+ <section class="card"><div class="card-header"><h2 class="card-title">{{tr('Rincian penggunaan AI','AI usage breakdown')}}</h2><span class="note">{{period}} {{tr('hari','days')}}</span></div><div class="table-scroll"><table class="table ai-table"><thead><tr><th>{{tr('Tanggal','Date')}}</th><th>Food Scan</th><th>AI Assistant</th><th>{{tr('Total permintaan','Total requests')}}</th><th>{{tr('Akun aktif','Active accounts')}}</th></tr></thead><tbody><tr v-for="row in [...daily].reverse()" :key="row.usage_date"><td>{{row.usage_date}}</td><td>{{fmt(row.food_scan)}}</td><td>{{fmt(row.nutrition_chat)}}</td><td><strong>{{fmt(Number(row.food_scan)+Number(row.nutrition_chat))}}</strong></td><td>{{fmt(row.active_accounts)}}</td></tr></tbody></table></div></section></template>
+ <div class="ai-config-grid"><section class="card card-body stack"><div class="spread"><span class="ai-icon blue"><AppIcon name="settings" :size="23" /></span><span class="note">SERVER CONFIGURATION</span></div><h2 class="card-title">{{tr('Konfigurasi provider','Provider configuration')}}</h2><p class="note">{{tr('Konfigurasi hanya dapat diubah melalui environment variables pada server deployment.','Configuration can only be changed using server deployment environment variables.')}}</p><template v-if="status"><div v-for="item in configuration" :key="item.label" class="ai-detail-row"><span>{{item.label}}</span><strong>{{item.value??'—'}}</strong></div></template><p v-else class="note">{{statusLoading?t('loading'):tr('Konfigurasi tidak tersedia.','Configuration unavailable.')}}</p><button class="btn btn-secondary" :disabled="statusLoading" @click="loadStatus">{{tr('Muat ulang konfigurasi','Reload configuration')}}</button><button class="btn btn-primary" :disabled="testing||statusLoading||!status" @click="test"><AppIcon name="cpu" :size="17" />{{testing?tr('Menguji koneksi','Testing connection'):tr('Uji koneksi AI','Test AI connection')}}</button><div v-if="testError" class="ai-test-result failed" role="alert">{{tr('Pengujian koneksi tidak dapat diselesaikan.','Connection test could not be completed.')}}</div><div v-else-if="testResult" class="ai-test-result" :class="{failed:!testResult.ok}" role="status"><strong>{{testResult.ok?tr('Pengujian berhasil','Test succeeded'):tr('Pengujian gagal','Test failed')}}</strong><p v-if="status?.using_mock_mode" class="note">{{tr('Pengujian berlangsung dalam mode simulasi, bukan verifikasi provider live.','The test runs in mock mode, not live provider verification.')}}</p><span v-if="testResult.latency_ms!=null" class="note">{{fmt(testResult.latency_ms)}} ms</span></div></section>
+ <section class="card card-body stack"><span class="ai-icon green"><AppIcon name="shield" :size="23" /></span><h2 class="card-title">{{tr('Kebijakan kuota dan keamanan','Quota and security policy')}}</h2><p class="note">{{tr('Pembatasan per akun dan per fitur berdasarkan waktu Asia/Jakarta.','Limits apply per account and feature using Asia/Jakarta time.')}}</p><div class="quota-policy"><span>Food Scan AI</span><strong>{{usage?.limits?.food_scan_daily??50}} <small>/ {{tr('hari','day')}}</small></strong></div><div class="quota-policy"><span>Nutrition Assistant</span><strong>{{usage?.limits?.nutrition_chat_daily??30}} <small>/ {{tr('hari','day')}}</small></strong></div><div class="quota-policy"><span>{{tr('Rate limit per fitur','Rate limit per feature')}}</span><strong>{{usage?.limits?.per_feature_per_minute??5}} <small>/ {{tr('menit','minute')}}</small></strong></div><p v-if="!usage" class="note">{{tr('Batas yang ditampilkan berasal dari konfigurasi kode dan belum terverifikasi pada database.','Displayed limits come from code configuration and have not been verified against the database.')}}</p><div class="ai-security-note"><AppIcon name="lock" :size="18" /><p>{{tr('API Key tidak dikirim ke frontend. Statistik ini tidak menampilkan isi percakapan atau foto makanan pengguna.','API keys are not sent to the frontend. These statistics do not expose user conversation contents or food photos.')}}</p></div><p class="note">{{tr('Statistik keberhasilan provider, biaya token, dan latensi historis belum tersedia.','Provider success rates, token costs and historical latency statistics are not available yet.')}}</p></section></div>
+</div>
 </template>
+
+<style scoped>
+.admin-ai-page{gap:22px}.ai-heading{align-items:center}.ai-status-banner{display:flex;align-items:center;gap:17px;padding:23px;border-radius:17px;background:var(--charcoal);color:white}.ai-banner-icon{width:59px;height:59px;border-radius:15px;background:#ffffff18;display:grid;place-items:center;flex-shrink:0}.ai-status-banner>div{flex:1;min-width:0}.ai-banner-label{font-size:.62rem;color:#a7f3d0;font-weight:700;letter-spacing:.12em}.ai-status-banner h2{color:white;font-size:1.15rem;margin:6px 0}.ai-status-banner p{color:#d1fae5;font-size:.76rem;margin:0;line-height:1.6}.ai-mode{padding:6px 9px;border:1px solid #ffffff35;border-radius:8px;font-size:.63rem;letter-spacing:.06em;font-weight:700;white-space:nowrap}.ai-mode.mock{color:#fde68a}.ai-period-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.ai-period-row h2{font-size:1.1rem;margin:0 0 5px}.ai-period-row p{margin:0}.ai-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.ai-stat-card{padding:17px;display:flex;flex-direction:column;gap:11px;min-width:0}.ai-icon{width:43px;height:43px;display:grid;place-items:center;border-radius:12px;flex-shrink:0}.ai-icon.green{background:#10b9811a;color:#059669}.ai-icon.blue{background:#0ea5e91a;color:#0284c7}.ai-icon.purple{background:#8b5cf61a;color:#8b5cf6}.ai-icon.amber{background:#f59e0b1a;color:#d97706}.ai-stat-label{font-size:.77rem;font-weight:600;color:var(--muted)}.ai-stat-value{font-size:1.85rem;font-weight:800;letter-spacing:-.045em}.ai-analysis-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(240px,1fr);gap:16px;align-items:start}.ai-chart-header{flex-wrap:wrap;gap:12px}.ai-chart-header p{margin:5px 0 0}.ai-legend{display:flex;align-items:center;gap:13px;flex-wrap:wrap}.ai-legend span{display:flex;align-items:center;gap:5px;font-size:.68rem;color:var(--muted)}.ai-legend i{width:9px;height:9px;border-radius:3px}.scan-dot,.scan-bar{background:#059669}.chat-dot,.chat-bar{background:#0284c7}.usage-chart-scroll{overflow-x:auto;padding:10px 0}.usage-chart{display:flex;gap:10px;height:226px}.chart-axis{width:45px;flex-shrink:0;display:flex;flex-direction:column;justify-content:space-between;padding:0 0 27px;font-size:.65rem;color:var(--muted);text-align:right}.chart-area{flex:1;position:relative;min-width:0}.chart-gridlines{position:absolute;inset:0 0 27px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}.chart-gridlines i{height:1px;background:var(--border)}.chart-bars{position:relative;height:100%;display:flex;gap:5px;align-items:stretch;padding:0 5px}.chart-day{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}.chart-bar-stack{width:70%;max-width:43px;flex:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;border-radius:5px 5px 0 0}.chart-bar-stack i{display:block;width:100%;flex-shrink:0}.chart-date{height:27px;padding-top:8px;font-size:.61rem;color:var(--muted);white-space:nowrap}.chart-footnote,.chart-empty{margin-top:13px;line-height:1.6}.ai-today-value{font-size:2.4rem;line-height:1.1;letter-spacing:-.06em}.ai-detail-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);font-size:.77rem}.ai-detail-row>span{color:var(--muted)}.ai-detail-row>strong{text-align:right;overflow-wrap:anywhere;max-width:65%}.ai-limit-box{padding:14px;border-radius:12px;background:var(--surface-2)}.ai-limit-box .ai-detail-row:last-child{border-bottom:0}.ai-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;align-items:start}.ai-table{font-variant-numeric:tabular-nums}.ai-table th:not(:first-child),.ai-table td:not(:first-child){text-align:right}.quota-policy{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;background:var(--surface-2);border-radius:11px;font-size:.78rem}.quota-policy strong{font-size:1.4rem}.quota-policy small{font-weight:500;font-size:.68rem;color:var(--muted)}.ai-security-note{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:11px;color:var(--muted)}.ai-security-note svg{color:var(--navy);flex-shrink:0}.ai-security-note p{margin:0;font-size:.75rem;line-height:1.6}.ai-test-result{padding:13px;border-radius:11px;background:#10b98115;border:1px solid #10b98145;font-size:.8rem}.ai-test-result.failed{background:var(--danger-soft);color:var(--danger);border-color:var(--danger)}@media(max-width:1150px){.ai-analysis-grid{grid-template-columns:1fr}}@media(max-width:850px){.ai-stat-grid,.ai-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){.ai-config-grid{grid-template-columns:1fr}.ai-stat-grid{gap:9px}.ai-stat-card{padding:12px;gap:9px}.ai-stat-value{font-size:1.5rem}.ai-status-banner{flex-wrap:wrap;padding:17px;gap:12px}.ai-status-banner>div{min-width:180px}.ai-banner-icon{width:44px;height:44px}.ai-period-row .segmented{width:100%}.ai-period-row .segmented button{flex:1}.ai-heading>.btn{width:100%;justify-content:center}}
+/* Responsive admin layout */
+@media screen and (max-width:1023px){.ai-analysis-grid,.ai-config-grid{grid-template-columns:minmax(0,1fr)}.ai-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-status-banner>div{min-width:0}.ai-stat-grid>*{min-width:0}.ai-status-banner,.ai-period-row{flex-wrap:wrap}}
+</style>

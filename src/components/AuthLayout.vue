@@ -1,233 +1,47 @@
 <script setup>
-import { useI18n } from '@/i18n'
+import {computed} from 'vue'
+import {RouterLink} from 'vue-router'
+import {useI18n} from '@/i18n'
 import AppIcon from '@/components/AppIcon.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
 
-const { t } = useI18n()
+const {lang}=useI18n()
+const tr=(id,en)=>lang.value==='en'?en:id
+const features=computed(()=>[{icon:'scan',title:tr('Pemindaian makanan AI','AI food scanning'),desc:tr('Kenali makanan dan estimasi nutrisinya.','Identify food and estimate its nutrients.')},{icon:'chart',title:tr('Pantau nutrisi harian','Daily nutrition tracking'),desc:tr('Lihat perkembangan konsumsi dan hidrasi.','Track nutrition and hydration progress.')},{icon:'target',title:tr('Target kesehatan personal','Personal wellness goals'),desc:tr('Sesuaikan target dengan kebutuhan Anda.','Customize goals around your needs.')}])
 </script>
 
 <template>
-  <div class="auth-shell">
-    <!-- Left Illustration Panel -->
-    <aside class="auth-aside">
-      <div class="auth-aside-inner">
-        <div class="auth-aside-badge">
-          <AppIcon name="scan" :size="13" />
-          NutriScan AI
-        </div>
-
-        <h2>{{ t('auth_aside_title') }}</h2>
-        <p>{{ t('auth_aside_sub') }}</p>
-
-        <div class="auth-feature-list">
-          <div class="auth-feature-item">
-            <span class="auth-feature-icon"><AppIcon name="scan" :size="14" /></span>
-            <span>AI Food Recognition</span>
-          </div>
-          <div class="auth-feature-item">
-            <span class="auth-feature-icon"><AppIcon name="chart" :size="14" /></span>
-            <span>Instant Nutrition Insights</span>
-          </div>
-          <div class="auth-feature-item">
-            <span class="auth-feature-icon"><AppIcon name="target" :size="14" /></span>
-            <span>Personalized Nutrition Goals</span>
-          </div>
-          <div class="auth-feature-item">
-            <span class="auth-feature-icon"><AppIcon name="droplet" :size="14" /></span>
-            <span>Water Reminder & Tracking</span>
-          </div>
-        </div>
-
-        <!-- Floating nutrisi pills visual -->
-        <div class="auth-aside-preview">
-          <div class="auth-preview-card">
-            <div class="auth-preview-row">
-              <span class="auth-preview-icon">
-                <AppIcon name="flame" :size="13" />
-              </span>
-              <div>
-                <div class="auth-preview-val">1,840 kcal</div>
-                <div class="auth-preview-lbl">Today's calories</div>
-              </div>
-            </div>
-          </div>
-          <div class="auth-preview-card">
-            <div class="auth-preview-row">
-              <span class="auth-preview-icon success">
-                <AppIcon name="check" :size="13" />
-              </span>
-              <div>
-                <div class="auth-preview-val">Goal met</div>
-                <div class="auth-preview-lbl">92g protein</div>
-              </div>
-            </div>
-          </div>
-          <div class="auth-preview-card">
-            <div class="auth-preview-row">
-              <span class="auth-preview-icon water">
-                <AppIcon name="droplet" :size="13" />
-              </span>
-              <div>
-                <div class="auth-preview-val">1,750 ml</div>
-                <div class="auth-preview-lbl">Water intake</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Background decorative circles -->
-      <div class="auth-aside-deco-1" />
-      <div class="auth-aside-deco-2" />
-    </aside>
-
-    <!-- Right Form Panel -->
-    <div class="auth-main">
-      <div class="auth-card">
-        <div class="auth-card-top">
-          <RouterLink class="auth-brand" :to="{ name: 'welcome' }">
-            <div class="brand-logo" style="width:38px;height:38px;border-radius:12px;background:var(--navy-gradient);color:white;display:grid;place-items:center;font-weight:800;font-size:1.1rem;box-shadow:var(--shadow-sm);">
-              N
-            </div>
-            <div>
-              <div class="brand-title" style="color:var(--navy);font-size:0.9rem;">NutriScan AI</div>
-              <div class="brand-sub" style="color:var(--muted);font-size:0.68rem;">Smart Nutrition</div>
-            </div>
-          </RouterLink>
-          <LangSwitch />
-        </div>
-        <slot />
-      </div>
-    </div>
+<div class="auth-shell modern-auth">
+ <aside class="auth-aside modern-auth-aside">
+  <div class="modern-auth-content">
+   <RouterLink :to="{name:'welcome'}" class="modern-auth-brand"><span class="modern-auth-logo"><AppIcon name="leaf" :size="24"/></span><div><strong>NutriScan AI</strong><small>SMART NUTRITION</small></div></RouterLink>
+   <div class="modern-auth-intro"><span class="modern-auth-tag"><AppIcon name="sparkles" :size="15"/>{{tr('Nutrisi berbasis AI','AI-powered nutrition')}}</span><h2>{{tr('Kenali nutrisi Anda. Bangun kebiasaan sehat.','Understand your nutrition. Build healthier habits.')}}</h2><p>{{tr('Catat makanan, pantau hidrasi, dan kelola target nutrisi dalam satu aplikasi.','Track food, monitor hydration and manage nutrition goals in one place.')}}</p></div>
+   <div class="auth-demo"><div class="auth-demo-header"><div><small>{{tr('Contoh dashboard','Dashboard preview')}}</small><strong>{{tr('Ringkasan hari ini','Daily overview')}}</strong></div><span class="auth-demo-label">DEMO</span></div><div class="auth-demo-main"><div class="auth-energy-ring"><div><strong>1,480</strong><small>/ 2,000 kcal</small></div></div><div class="auth-demo-macros"><div v-for="item in [{label:tr('Protein','Protein'),amount:'72 g',progress:72,color:'#10b981'},{label:tr('Karbohidrat','Carbs'),amount:'168 g',progress:67,color:'#f59e0b'},{label:tr('Lemak','Fat'),amount:'43 g',progress:66,color:'#8b5cf6'}]" :key="item.label" class="auth-demo-macro"><div><span>{{item.label}}</span><strong>{{item.amount}}</strong></div><div class="auth-demo-track"><i :style="{width:item.progress+'%',background:item.color}"/></div></div></div></div><div class="auth-demo-water"><span><AppIcon name="droplet" :size="19"/>{{tr('Hidrasi','Hydration')}}</span><strong>1,250 / 2,000 ml</strong></div></div>
+   <div class="modern-auth-features"><div v-for="feature in features" :key="feature.icon" class="modern-auth-feature"><span><AppIcon :name="feature.icon" :size="20"/></span><div><strong>{{feature.title}}</strong><small>{{feature.desc}}</small></div></div></div>
+   <footer class="modern-auth-footer">NutriScan AI · {{tr('Pendamping nutrisi pribadi','Personal nutrition companion')}}</footer>
   </div>
+ </aside>
+ <main class="auth-main modern-auth-main"><div class="auth-card modern-auth-card"><div class="auth-card-top"><RouterLink class="modern-form-brand" :to="{name:'welcome'}"><span class="modern-form-logo"><AppIcon name="leaf" :size="22"/></span><div><strong>NutriScan AI</strong><small>{{tr('Nutrisi cerdas','Smart nutrition')}}</small></div></RouterLink><LangSwitch/></div><slot/><div class="modern-auth-note"><AppIcon name="shield" :size="17"/><span>{{tr('Gunakan akun pribadi Anda untuk mengakses catatan nutrisi.','Use your personal account to access your nutrition records.')}}</span></div></div></main>
+</div>
 </template>
 
 <style scoped>
-.auth-aside-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  margin-bottom: 20px;
-}
-
-.auth-feature-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.auth-feature-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.84rem;
-  color: rgba(255, 255, 255, 0.78);
-  font-weight: 500;
-}
-
-.auth-feature-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.15);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.auth-aside-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 32px;
-}
-
-.auth-preview-card {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
-  padding: 12px 14px;
-  backdrop-filter: blur(8px);
-}
-
-.auth-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.auth-preview-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(245, 166, 35, 0.25);
-  color: #F5A623;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.auth-preview-icon.success {
-  background: rgba(54, 168, 121, 0.25);
-  color: #36A879;
-}
-
-.auth-preview-icon.water {
-  background: rgba(42, 125, 225, 0.25);
-  color: #2A7DE1;
-}
-
-.auth-preview-val {
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: white;
-  line-height: 1.2;
-}
-
-.auth-preview-lbl {
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.5);
-  font-weight: 500;
-}
-
-/* Decorative background elements */
-.auth-aside-deco-1 {
-  position: absolute;
-  width: 300px;
-  height: 300px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.04);
-  bottom: -80px;
-  right: -80px;
-  pointer-events: none;
-}
-
-.auth-aside-deco-2 {
-  position: absolute;
-  width: 180px;
-  height: 180px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.05);
-  top: 40px;
-  right: 40px;
-  pointer-events: none;
-}
-
-.auth-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 24px;
-}
+.modern-auth{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.modern-auth-aside{display:flex;justify-content:center;align-items:center;background:radial-gradient(ellipse at 90% 10%,#46544A 0%,transparent 50%),linear-gradient(150deg,#252C34,#303841);padding:42px;position:relative;overflow:hidden;color:white}.modern-auth-content{width:100%;max-width:480px;display:flex;flex-direction:column;gap:28px;z-index:1}.modern-auth-brand,.modern-form-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit}.modern-auth-brand>div,.modern-form-brand>div{display:flex;flex-direction:column;gap:3px}.modern-auth-brand strong{font-size:1.05rem;color:#fff}.modern-auth-brand small{font-size:.58rem;letter-spacing:.12em;color:#a7f3d0}.modern-auth-logo,.modern-form-logo{width:43px;height:43px;border-radius:13px;display:grid;place-items:center;flex-shrink:0;background:#10b981;color:#fff}.modern-auth-tag{display:inline-flex;align-items:center;gap:7px;border:1px solid #ffffff30;background:#ffffff12;color:#d1fae5;padding:7px 11px;border-radius:8px;font-size:.7rem;font-weight:600}.modern-auth-intro h2{font-size:clamp(1.8rem,3.1vw,2.65rem);line-height:1.2;letter-spacing:-.035em;color:#fff;margin:17px 0 12px}.modern-auth-intro p{font-size:.87rem;line-height:1.7;color:#d1fae5;margin:0}.auth-demo{border-radius:20px;background:#fff;color:#10251d;padding:21px;box-shadow:0 20px 65px #00251940}.auth-demo-header{display:flex;justify-content:space-between;align-items:center;gap:8px}.auth-demo-header>div{display:flex;flex-direction:column;gap:5px}.auth-demo-header small{font-size:.68rem;color:#65776d}.auth-demo-header strong{font-size:1rem}.auth-demo-label{font-size:.57rem;letter-spacing:.08em;color:var(--charcoal);background:#dcfce7;border-radius:5px;padding:5px 8px}.auth-demo-main{display:grid;grid-template-columns:112px minmax(0,1fr);gap:22px;align-items:center;padding:20px 0}.auth-energy-ring{width:112px;height:112px;border-radius:50%;background:conic-gradient(#A8CB85 0 74%,#EDF2E7 74% 100%);display:grid;place-items:center}.auth-energy-ring>div{background:white;width:90px;height:90px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.auth-energy-ring strong{font-size:1.4rem;letter-spacing:-.05em}.auth-energy-ring small{font-size:.6rem;color:#65776d}.auth-demo-macros{display:flex;flex-direction:column;gap:12px}.auth-demo-macro>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:.68rem;margin-bottom:5px}.auth-demo-macro span{color:#65776d}.auth-demo-track{height:6px;background:#edf2ee;border-radius:5px;overflow:hidden}.auth-demo-track i{display:block;height:100%;border-radius:5px}.auth-demo-water{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#eff6ff;color:#0369a1;padding:12px;border-radius:10px;font-size:.72rem}.auth-demo-water span{display:flex;align-items:center;gap:7px}.modern-auth-features{display:flex;flex-direction:column;gap:15px}.modern-auth-feature{display:flex;align-items:center;gap:12px}.modern-auth-feature>span{width:39px;height:39px;display:grid;place-items:center;border-radius:11px;background:#ffffff12;color:#a7f3d0;flex-shrink:0}.modern-auth-feature>div{display:flex;flex-direction:column;gap:5px}.modern-auth-feature strong{font-size:.8rem;color:white}.modern-auth-feature small{font-size:.72rem;color:#d1fae5;line-height:1.4}.modern-auth-footer{font-size:.67rem;color:#a7cbb9;border-top:1px solid #ffffff20;padding-top:18px}.modern-auth-main{display:flex;align-items:center;justify-content:center;padding:40px 28px;background:var(--bg)}.modern-auth-card{width:100%;max-width:440px}.auth-card-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:32px}.modern-form-brand strong{font-size:.88rem;color:var(--text)}.modern-form-brand small{font-size:.64rem;color:var(--muted)}.modern-form-logo{background:var(--charcoal)}.modern-auth-note{display:flex;align-items:center;gap:10px;border-top:1px solid var(--border);margin-top:26px;padding-top:18px;font-size:.7rem;line-height:1.55;color:var(--muted)}.modern-auth-note svg{color:var(--navy);flex-shrink:0}@media(max-width:1000px){.modern-auth-aside{padding:30px}.modern-auth-content{gap:22px}}@media(max-width:800px){.modern-auth{display:block}.modern-auth-aside{display:none}.modern-auth-main{min-height:100dvh;padding:24px 18px}.modern-auth-card{max-width:440px}}@media(max-height:850px) and (min-width:801px){.modern-auth-aside{padding-block:24px}.modern-auth-content{gap:18px}.modern-auth-intro h2{font-size:2rem}.modern-auth-features{gap:10px}}
+/* Charcoal & Pastel Wellness authentication palette */
+.modern-auth-logo,.modern-form-logo{background:var(--pastel-gradient);color:#252C34}
+.modern-auth-brand small{color:#D8EFA7}
+.modern-auth-tag{background:#D8EFA71A;border-color:#D8EFA74D;color:#D8EFA7}
+.modern-auth-intro p,.modern-auth-feature small{color:#D5DFD8}
+.modern-auth-feature>span{background:#D8EFA71A;color:#D8EFA7}
+.modern-auth-footer{color:#B2BDB9}
+.auth-demo{background:#FCFDFB;color:#252C34}
+.auth-demo-label{background:#E5EFCF;color:#46583B}
+.auth-energy-ring>div{background:#FCFDFB}
+.auth-demo-water{background:#CDECF1;color:#295965}
+.auth-demo-macro:nth-child(1) .auth-demo-track i{background:#D9B64D!important}
+.auth-demo-macro:nth-child(2) .auth-demo-track i{background:#78B9C7!important}
+.auth-demo-macro:nth-child(3) .auth-demo-track i{background:#A8CB85!important}
+.modern-auth-main{background:var(--bg)}
+/* Responsive authentication and landing */
+@media screen and (max-width:767px){.modern-auth{display:block;min-width:0;max-width:100%}.modern-auth-content,.modern-auth-card{width:100%;min-width:0;max-width:440px;box-sizing:border-box;margin-inline:auto}.modern-auth-card input,.modern-auth-card button{max-width:100%;min-width:0}.auth-demo-main{grid-template-columns:minmax(0,1fr)}}
 </style>

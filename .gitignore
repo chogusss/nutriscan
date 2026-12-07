@@ -7,3 +7,20 @@ dist
 .DS_Store
 
 Migrasi Web ke Vue & Supabase.md
+.vercel
+.env*
+snapgent-extension/
+backups/
+*.dump
+*.backup
+*.log
+# Private credentials and security files
+.nutriscan-push-credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+secrets.json
+secrets/

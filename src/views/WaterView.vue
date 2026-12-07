@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { addWaterLog, deleteWaterLog, getGoals, getReminder, listWaterLogsByDate, num, saveReminder, todayYmd } from '@/services/data'
@@ -18,7 +18,9 @@ const auth = useAuthStore()
 
 const logs = ref([])
 const goals = ref(null)
-const reminder = ref(null)
+const reminder = ref({ is_enabled: false, interval_minutes: 60, start_time: '08:00', end_time: '21:00' })
+const reminderAvailable = ref(false)
+const adding = ref(false)
 const customAmount = ref(250)
 const customNote = ref('')
 const loading = ref(true)
@@ -42,7 +44,10 @@ async function load() {
     logs.value = waterLogs
     goals.value = g
     reminder.value =
-      r || { is_enabled: true, interval_minutes: 60, start_time: '08:00', end_time: '21:00' }
+      r || { is_enabled: false, interval_minutes: 60, start_time: '08:00', end_time: '21:00' }
+    reminder.value.start_time = hhmm(reminder.value.start_time)
+    reminder.value.end_time = hhmm(reminder.value.end_time)
+    reminderAvailable.value = true
   } catch (err) {
     showError(err.message)
   } finally {
@@ -51,20 +56,29 @@ async function load() {
 }
 
 async function add(amount, note = null) {
-  if (!auth.user || !amount) return
+  if (!auth.user || adding.value || loading.value) return false
+  const ml = Number(amount)
+  if (!Number.isInteger(ml) || ml < 1 || ml > 5000) {
+    showError(lang.value === 'en' ? 'Enter a valid amount between 1 and 5000 ml.' : 'Masukkan volume yang valid antara 1 dan 5000 ml.')
+    return false
+  }
+  adding.value = true
   try {
-    const row = await addWaterLog(auth.user.id, Number(amount), note)
+    const row = await addWaterLog(auth.user.id, ml, note ? String(note).slice(0, 500) : null)
+    if (!row) throw new Error('Water record could not be saved.')
     logs.value.unshift(row)
-    showSuccess(`+${amount} ml`)
+    showSuccess(`+${ml} ml`)
+    return true
   } catch (err) {
     showError(err.message)
+    return false
+  } finally {
+    adding.value = false
   }
 }
 
-function addCustom() {
-  if (!customAmount.value) return
-  add(customAmount.value, customNote.value.trim() || null)
-  customNote.value = ''
+async function addCustom() {
+  if (await add(customAmount.value, customNote.value.trim() || null)) customNote.value = ''
 }
 
 async function remove(row) {
@@ -78,7 +92,15 @@ async function remove(row) {
 }
 
 async function saveReminderConfig() {
-  if (!auth.user) return
+  if (!auth.user || savingReminder.value || !reminderAvailable.value) return
+  const interval = Number(reminder.value.interval_minutes)
+  const start = hhmm(reminder.value.start_time)
+  const end = hhmm(reminder.value.end_time)
+  const validTime = value => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)
+  if (!Number.isInteger(interval) || interval < 15 || interval > 1440 || !validTime(start) || !validTime(end) || start === end) {
+    showError(lang.value === 'en' ? 'Check the reminder interval and time window.' : 'Periksa interval dan rentang waktu pengingat.')
+    return
+  }
   savingReminder.value = true
   try {
     const payload = {
@@ -88,7 +110,9 @@ async function saveReminderConfig() {
       end_time: hhmm(reminder.value.end_time) || '21:00',
     }
     reminder.value = await saveReminder(auth.user.id, payload)
-    startScheduler(reminder.value)
+    reminder.value.start_time = hhmm(reminder.value.start_time)
+    reminder.value.end_time = hhmm(reminder.value.end_time)
+    window.dispatchEvent(new Event('nutriscan:reminders-updated'))
     showSuccess(t('save_success'))
   } catch (err) {
     showError(err.message)
@@ -102,7 +126,11 @@ async function enableNotifications() {
   if (result === 'granted') showSuccess(t('water_browser_notif'))
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('nutriscan:water-updated', load)
+})
+onUnmounted(() => window.removeEventListener('nutriscan:water-updated', load))
 </script>
 
 <template>
@@ -165,6 +193,7 @@ onMounted(load)
             :key="amt"
             type="button"
             class="water-quick-btn"
+            :disabled="adding || loading"
             @click="add(amt)"
           >
             <span class="water-quick-icon"><AppIcon name="droplet" :size="16" /></span>
@@ -180,8 +209,9 @@ onMounted(load)
             <input
               v-model.number="customAmount"
               type="number"
-              min="50"
-              step="50"
+              min="1"
+              max="5000"
+              step="1"
               class="input"
               :placeholder="t('custom_amount_placeholder')"
             />
@@ -191,7 +221,7 @@ onMounted(load)
             <input v-model="customNote" class="input" />
           </div>
         </div>
-        <button type="button" class="btn btn-primary" style="margin-top: 12px" @click="addCustom">
+        <button type="button" class="btn btn-primary" style="margin-top: 12px" :disabled="adding || loading" @click="addCustom">
           <AppIcon name="plus" :size="15" /> {{ t('add') }}
         </button>
       </div>
@@ -253,7 +283,8 @@ onMounted(load)
                 v-model.number="reminder.interval_minutes"
                 type="number"
                 min="15"
-                step="5"
+                max="1440"
+                step="1"
                 class="input"
               />
             </div>
@@ -275,7 +306,7 @@ onMounted(load)
             <button type="button" class="btn btn-secondary btn-sm" @click="enableNotifications">
               <AppIcon name="bell" :size="14" /> {{ t('water_browser_notif') }}
             </button>
-            <button type="button" class="btn btn-soft btn-sm" @click="triggerReminder">
+            <button type="button" class="btn btn-soft btn-sm" @click="triggerReminder()">
               <AppIcon name="sparkle" :size="14" /> {{ t('test_reminder') }}
             </button>
           </div>
@@ -283,7 +314,7 @@ onMounted(load)
           <button
             type="button"
             class="btn btn-primary btn-block"
-            :disabled="savingReminder"
+            :disabled="savingReminder || !reminderAvailable"
             @click="saveReminderConfig"
           >
             <AppIcon name="check" :size="15" />
@@ -298,14 +329,14 @@ onMounted(load)
 <style scoped>
 /* Hero card */
 .water-hero-card {
-  background: linear-gradient(135deg, #1a4a7a 0%, #1565a8 60%, #0d3060 100%);
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
   border-radius: 20px;
   padding: 22px 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  box-shadow: 0 8px 28px rgba(21, 101, 168, 0.35);
+  box-shadow: 0 6px 18px rgba(3, 105, 161, 0.14);
 }
 
 .water-hero-left {
@@ -436,4 +467,6 @@ onMounted(load)
     grid-template-columns: repeat(2, 1fr);
   }
 }
+/* Responsive feature layout */
+@media screen and (max-width:767px){.water-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.water-quick-grid>*{min-width:0;max-width:100%}}
 </style>

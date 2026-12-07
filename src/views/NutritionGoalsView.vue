@@ -368,4 +368,6 @@ onMounted(load)
   min-width: 44px;
   text-align: right;
 }
+/* Responsive feature layout */
+@media screen and (max-width:767px){.water-goal-banner{flex-wrap:wrap;gap:12px}.water-goal-banner>*{min-width:0;max-width:100%}}
 </style>

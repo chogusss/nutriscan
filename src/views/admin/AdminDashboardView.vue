@@ -3,126 +3,70 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { adminOverview, adminUserStats, listActivityLogs } from '@/services/data'
-import { showError } from '@/lib/toast'
+import { getAdminAiUsage, getAdminAiStatus, formatAdminNumber } from '@/services/admin'
 import { formatDateTime } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
+import BarChart from '@/components/BarChart.vue'
 
-const { t, lang } = useI18n()
-
-const loading = ref(true)
-const overview = ref({})
-const recentUsers = ref([])
-const recentLogs = ref([])
-
-const cards = computed(() => [
-  { key: 'total_users', label: t('registered_users'), icon: 'users' },
-  { key: 'total_scans', label: t('total_ai_scans'), icon: 'scan' },
-  { key: 'total_food_logs', label: t('food_diary_logs'), icon: 'utensils' },
-  { key: 'total_water', label: t('admin_total_water'), icon: 'droplet' },
-  { key: 'scans_today', label: t('admin_scans_today'), icon: 'activity' },
-  { key: 'users_today', label: t('admin_users_today'), icon: 'plus' },
-  { key: 'live_scans', label: t('admin_live_scans'), icon: 'cpu' },
-  { key: 'total_admins', label: t('admin_total_admins'), icon: 'shield' },
+const {t,lang}=useI18n()
+const tr=(id,en)=>lang.value==='en'?en:id
+const loading=ref(true),overview=ref(null),recentUsers=ref(null),recentLogs=ref(null),aiUsage=ref(null),aiStatus=ref(null),lastUpdated=ref(null)
+const fmt=value=>formatAdminNumber(value,lang.value==='en'?'en-US':'id-ID')
+const cards=computed(()=>[
+ {key:'total_users',label:tr('Pengguna terdaftar','Registered users'),icon:'users',color:'green',desc:tr('Akun dengan role pengguna','Accounts with user role')},
+ {key:'total_scans',label:tr('Total pemindaian','Total scans'),icon:'scan',color:'blue',desc:tr('Riwayat pemindaian tersimpan','Saved scan records')},
+ {key:'total_food_logs',label:tr('Catatan makanan','Food records'),icon:'utensils',color:'amber',desc:tr('Total entri Food Diary','Total food diary entries')},
+ {key:'total_water',label:tr('Catatan hidrasi','Hydration records'),icon:'droplet',color:'blue',desc:tr('Jumlah pencatatan air','Number of water records')}
 ])
-
-async function load() {
-  loading.value = true
-  try {
-    const [ov, users, logs] = await Promise.all([
-      adminOverview(),
-      adminUserStats('', ''),
-      listActivityLogs(6),
-    ])
-    overview.value = ov || {}
-    recentUsers.value = (users || []).slice(0, 5)
-    recentLogs.value = logs
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    loading.value = false
-  }
+const secondaryCards=computed(()=>[
+ {key:'users_today',label:tr('Registrasi hari ini','Registrations today'),icon:'plus'},
+ {key:'scans_today',label:tr('Pemindaian hari ini','Scans today'),icon:'scan'},
+ {key:'live_scans',label:tr('Pemindaian non-mock tercatat','Recorded non-mock scans'),icon:'cpu'},
+ {key:'total_admins',label:'Administrator',icon:'shield'}
+])
+const usagePoints=computed(()=>(aiUsage.value?.daily||[]).map(row=>({label:row.usage_date.slice(5),value:Number(row.food_scan)+Number(row.nutrition_chat)})))
+const quickLinks=computed(()=>[
+ {route:'admin-users',icon:'users',title:tr('Manajemen pengguna','User management'),desc:tr('Kelola dan tinjau akun pengguna','Manage and review user accounts')},
+ {route:'admin-ai',icon:'cpu',title:tr('Monitoring AI','AI monitoring'),desc:tr('Konfigurasi, kuota dan konektivitas','Configuration, quota and connectivity')},
+ {route:'admin-logs',icon:'calendar',title:tr('Log aktivitas','Activity logs'),desc:tr('Tinjau riwayat aktivitas aplikasi','Review application activity records')}
+])
+const updatedLabel=computed(()=>lastUpdated.value?formatDateTime(lastUpdated.value,lang.value):'')
+async function load(){
+ if(loading.value&&lastUpdated.value)return
+ loading.value=true
+ try{
+  const results=await Promise.allSettled([adminOverview(),adminUserStats('',''),listActivityLogs(6),getAdminAiUsage(7),getAdminAiStatus()])
+  overview.value=results[0].status==='fulfilled'?results[0].value:null
+  recentUsers.value=results[1].status==='fulfilled'?(results[1].value||[]).slice(0,5):null
+  recentLogs.value=results[2].status==='fulfilled'?results[2].value||[]:null
+  aiUsage.value=results[3].status==='fulfilled'?results[3].value:null
+  aiStatus.value=results[4].status==='fulfilled'?results[4].value:null
+  lastUpdated.value=new Date()
+ }finally{loading.value=false}
 }
-
 onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('admin_overview_title') }}</h1>
-        <p class="page-sub">{{ t('admin_overview_sub') }}</p>
-      </div>
-      <div class="inline">
-        <RouterLink :to="{ name: 'admin-users' }" class="btn btn-primary btn-sm">
-          <AppIcon name="users" :size="15" /> {{ t('manage_users') }}
-        </RouterLink>
-        <RouterLink :to="{ name: 'admin-ai' }" class="btn btn-secondary btn-sm">
-          <AppIcon name="cpu" :size="15" /> {{ t('ai_status_btn') }}
-        </RouterLink>
-      </div>
-    </div>
-
-    <div class="grid grid-4">
-      <div v-for="card in cards" :key="card.key" class="stat">
-        <div class="inline" style="gap: 8px">
-          <AppIcon :name="card.icon" :size="16" />
-          <span class="stat-label">{{ card.label }}</span>
-        </div>
-        <div class="stat-value">{{ overview[card.key] ?? 0 }}</div>
-      </div>
-    </div>
-
-    <div class="grid grid-2" style="align-items: start">
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">{{ t('recent_registrations') }}</span>
-          <RouterLink :to="{ name: 'admin-users' }" class="text-xs strong">{{ t('view_all') }}</RouterLink>
-        </div>
-        <div v-if="recentUsers.length === 0" class="empty">{{ t('no_users_found') }}</div>
-        <div v-else class="row-list">
-          <RouterLink v-for="u in recentUsers" :key="u.id" :to="{ name: 'admin-users' }" class="row">
-            <div class="row-thumb">{{ (u.name || u.email || 'U').charAt(0).toUpperCase() }}</div>
-            <div class="row-main">
-              <div class="row-title">{{ u.name || '—' }}</div>
-              <div class="row-sub">{{ u.email }}</div>
-            </div>
-            <span class="badge" :class="u.role === 'admin' ? 'badge-accent' : ''">{{ u.role }}</span>
-          </RouterLink>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">{{ t('latest_logs') }}</span>
-          <RouterLink :to="{ name: 'admin-logs' }" class="text-xs strong">{{ t('all_logs') }}</RouterLink>
-        </div>
-        <div v-if="recentLogs.length === 0" class="empty">{{ t('no_activity_logs') }}</div>
-        <div v-else class="row-list">
-          <div v-for="log in recentLogs" :key="log.id" class="row">
-            <div class="row-thumb"><AppIcon name="activity" :size="16" /></div>
-            <div class="row-main">
-              <div class="row-title">{{ log.description }}</div>
-              <div class="row-sub">{{ log.profiles?.name || 'System' }} · {{ formatDateTime(log.created_at, lang) }}</div>
-            </div>
-            <span class="badge">{{ log.action }}</span>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
+<div class="page admin-overview">
+ <header class="page-header"><div><span class="eyebrow">ADMIN CONSOLE / OVERVIEW</span><h1>{{tr('Ringkasan sistem','System overview')}}</h1><p class="page-sub">{{tr('Pantau aktivitas pengguna dan operasional NutriScan AI.','Monitor user activity and NutriScan AI operations.')}}</p></div><button type="button" class="btn btn-secondary" :disabled="loading" @click="load"><AppIcon name="refresh" :size="17" />{{tr('Perbarui data','Refresh data')}}</button></header>
+ <section class="overview-banner"><div><span class="overview-kicker">NUTRISCAN AI / ADMINISTRATION</span><h2>{{tr('Pusat pengelolaan aplikasi','Application management center')}}</h2><p>{{tr('Kelola pengguna, tinjau aktivitas, dan pantau layanan AI dari satu tempat.','Manage users, review activity and monitor AI services from one place.')}}</p><span v-if="updatedLabel" class="overview-updated">{{tr('Pengambilan data terakhir','Last data retrieval')}}: {{updatedLabel}}</span></div><span class="overview-banner-icon"><AppIcon name="shield" :size="48" /></span></section>
+ <div v-if="loading" class="card card-body stack" role="status"><div class="skeleton" style="height:120px"/><span class="note">{{t('loading')}}</span></div>
+ <template v-else>
+  <div v-if="!overview" class="card card-body stack" role="alert"><strong>{{tr('Statistik utama belum tersedia','Main statistics unavailable')}}</strong><p class="note">{{tr('Periksa koneksi database dan hak akses administrator.','Check the database connection and administrator permissions.')}}</p><button class="btn btn-secondary" @click="load">{{tr('Coba lagi','Retry')}}</button></div>
+  <div class="overview-metrics"><article v-for="item in cards" :key="item.key" class="card overview-stat"><span class="overview-icon" :class="item.color"><AppIcon :name="item.icon" :size="23" /></span><span class="overview-stat-label">{{item.label}}</span><strong>{{fmt(overview?.[item.key])}}</strong><span class="note">{{item.desc}}</span></article></div>
+  <section class="card card-body secondary-metrics"><div v-for="item in secondaryCards" :key="item.key" class="secondary-stat"><span class="overview-icon green"><AppIcon :name="item.icon" :size="19" /></span><div><span>{{item.label}}</span><strong>{{fmt(overview?.[item.key])}}</strong></div></div></section>
+  <div class="overview-grid"><section class="card"><div class="card-header"><div><h2 class="card-title">{{tr('Penggunaan AI selama 7 hari','AI usage over 7 days')}}</h2><p class="note">{{tr('Konsumsi kuota Food Scan dan Nutrition Assistant','Food Scan and Nutrition Assistant quota consumption')}}</p></div><RouterLink :to="{name:'admin-ai'}" class="btn btn-secondary btn-sm">{{tr('Detail','Details')}}</RouterLink></div><div class="card-body stack"><template v-if="aiUsage"><div class="overview-ai-total"><strong>{{fmt(aiUsage.total_requests)}}</strong><span>{{tr('permintaan tercatat','recorded requests')}}</span></div><div class="overview-ai-breakdown"><div><span>Food Scan AI</span><strong>{{fmt(aiUsage.scan_requests)}}</strong></div><div><span>AI Assistant</span><strong>{{fmt(aiUsage.chat_requests)}}</strong></div><div><span>{{tr('Akun aktif','Active accounts')}}</span><strong>{{fmt(aiUsage.active_accounts)}}</strong></div></div><BarChart :points="usagePoints" accent="#10b981" :height="170" /><p class="note">{{tr('Konsumsi kuota tidak menunjukkan tingkat keberhasilan provider.','Quota consumption does not indicate provider success rates.')}}</p></template><div v-else class="overview-empty"><AppIcon name="chart" :size="30" /><p>{{tr('Statistik AI belum tersedia.','AI statistics unavailable.')}}</p><span class="note">{{tr('Periksa migrasi database AI versi 3 dan 4.','Check AI database migrations v3 and v4.')}}</span></div></div></section>
+  <section class="card card-body stack"><h2 class="card-title">{{tr('Status komponen sistem','System component status')}}</h2><div class="component-status"><span class="overview-icon green"><AppIcon name="activity" :size="20" /></span><div><strong>Supabase Database</strong><small>{{overview?tr('Ringkasan berhasil dimuat','Overview successfully retrieved'):tr('Ringkasan tidak tersedia','Overview unavailable')}}</small></div><i :class="{available:overview!==null}" /></div><div class="component-status"><span class="overview-icon blue"><AppIcon name="cpu" :size="20" /></span><div><strong>AI Provider</strong><small>{{!aiStatus?tr('Konfigurasi tidak tersedia','Configuration unavailable'):aiStatus.using_mock_mode?tr('Mode demonstrasi','Demo mode'):tr('Konfigurasi live tersedia','Live configuration available')}}</small></div><i :class="{available:aiStatus&&!aiStatus.using_mock_mode}" /></div><div class="component-status"><span class="overview-icon amber"><AppIcon name="target" :size="20" /></span><div><strong>AI Quota Monitoring</strong><small>{{aiUsage?tr('Statistik berhasil dimuat','Statistics successfully retrieved'):tr('Statistik tidak tersedia','Statistics unavailable')}}</small></div><i :class="{available:aiUsage!==null}" /></div><p class="note">{{tr('Status menunjukkan hasil pengambilan data, bukan pemeriksaan uptime atau konektivitas provider secara menyeluruh.','Status reflects data retrieval, not a comprehensive uptime or provider connectivity check.')}}</p><RouterLink :to="{name:'admin-ai'}" class="btn btn-secondary btn-block">{{tr('Buka layanan AI','Open AI services')}}</RouterLink></section></div>
+  <div class="overview-grid"><section class="card"><div class="card-header"><h2 class="card-title">{{tr('Registrasi terbaru','Recent registrations')}}</h2><RouterLink :to="{name:'admin-users'}" class="note">{{tr('Lihat semua','View all')}} →</RouterLink></div><div v-if="recentUsers===null" class="overview-empty">{{tr('Data pengguna tidak tersedia.','User data unavailable.')}}</div><div v-else-if="!recentUsers.length" class="overview-empty">{{tr('Belum ada pengguna.','No users yet.')}}</div><div v-else class="card-body"><div v-for="user in recentUsers" :key="user.id" class="overview-user"><span class="overview-avatar">{{(user.name||user.email||'U').charAt(0).toUpperCase()}}</span><div><strong>{{user.name||'User'}}</strong><small>{{user.email}}</small><small>{{formatDateTime(user.created_at,lang)}}</small></div><span class="overview-role">{{user.role}}</span></div></div></section>
+  <section class="card"><div class="card-header"><h2 class="card-title">{{tr('Aktivitas terbaru','Recent activity')}}</h2><RouterLink :to="{name:'admin-logs'}" class="note">{{tr('Lihat semua','View all')}} →</RouterLink></div><div v-if="recentLogs===null" class="overview-empty">{{tr('Log aktivitas tidak tersedia.','Activity logs unavailable.')}}</div><div v-else-if="!recentLogs.length" class="overview-empty">{{tr('Belum ada aktivitas tercatat.','No activity recorded yet.')}}</div><div v-else class="card-body"><div v-for="log in recentLogs" :key="log.id" class="overview-user"><span class="overview-icon green"><AppIcon name="activity" :size="19" /></span><div><strong>{{log.description}}</strong><small>{{log.profiles?.name||'System'}} · {{formatDateTime(log.created_at,lang)}}</small></div></div></div><div class="card-body"><p class="note">{{tr('Log aktivitas aplikasi bukan audit trail keamanan yang tidak dapat diubah.','Application activity logs are not an immutable security audit trail.')}}</p></div></section></div>
+  <section><h2 class="overview-section-title">{{tr('Akses pengelolaan','Management shortcuts')}}</h2><div class="overview-actions"><RouterLink v-for="item in quickLinks" :key="item.route" :to="{name:item.route}" class="card overview-action"><span class="overview-icon green"><AppIcon :name="item.icon" :size="22" /></span><div><strong>{{item.title}}</strong><small>{{item.desc}}</small></div><AppIcon name="chevron-right" :size="16" /></RouterLink></div></section>
+ </template>
+</div>
 </template>
 
 <style scoped>
-.row-thumb {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  flex-shrink: 0;
-}
+.admin-overview{gap:22px}.overview-banner{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:28px;border-radius:18px;background:var(--charcoal);color:white}.overview-kicker{font-size:.65rem;color:#a7f3d0;letter-spacing:.12em;font-weight:700}.overview-banner h2{color:white;font-size:1.5rem;letter-spacing:-.03em;margin:10px 0}.overview-banner p{color:#d1fae5;font-size:.83rem;line-height:1.6;margin:0 0 12px}.overview-updated{font-size:.7rem;color:#a7f3d0}.overview-banner-icon{width:90px;height:90px;display:grid;place-items:center;border-radius:24px;background:#ffffff14;flex-shrink:0}.overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.overview-stat{padding:20px;display:flex;flex-direction:column;gap:12px}.overview-icon{width:43px;height:43px;border-radius:12px;display:grid;place-items:center;flex-shrink:0}.overview-icon.green{background:#10b9811a;color:#059669}.overview-icon.blue{background:#0ea5e91a;color:#0284c7}.overview-icon.amber{background:#f59e0b1a;color:#d97706}.overview-stat-label{font-size:.79rem;color:var(--muted);font-weight:600}.overview-stat>strong{font-size:2rem;letter-spacing:-.05em;line-height:1.1}.secondary-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.secondary-stat{display:flex;align-items:center;gap:10px}.secondary-stat .overview-icon{width:35px;height:35px}.secondary-stat>div{display:flex;flex-direction:column;gap:6px}.secondary-stat span:not(.overview-icon){font-size:.69rem;color:var(--muted)}.secondary-stat strong{font-size:1.1rem}.overview-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(250px,1fr);gap:18px;align-items:start}.overview-grid .card-header{gap:12px;flex-wrap:wrap}.overview-grid .card-header p{margin:5px 0 0}.overview-ai-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.overview-ai-total strong{font-size:2.4rem;letter-spacing:-.06em}.overview-ai-total span{font-size:.79rem;color:var(--muted)}.overview-ai-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.overview-ai-breakdown>div{padding:12px;border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px}.overview-ai-breakdown span{font-size:.7rem;color:var(--muted)}.overview-ai-breakdown strong{font-size:1.15rem}.component-status{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--border)}.component-status>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.component-status strong{font-size:.8rem}.component-status small{font-size:.7rem;color:var(--muted)}.component-status i{width:8px;height:8px;flex-shrink:0;border-radius:50%;background:#94a3b8}.component-status i.available{background:#10b981}.overview-user{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border)}.overview-user:last-child{border-bottom:0}.overview-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--pale);color:var(--navy);font-weight:800;flex-shrink:0}.overview-user>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}.overview-user strong{font-size:.8rem;line-height:1.4}.overview-user small{font-size:.69rem;color:var(--muted)}.overview-role{font-size:.68rem;color:var(--muted);background:var(--surface-2);padding:5px 8px;border-radius:6px}.overview-empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:26px 16px;color:var(--muted);font-size:.82rem}.overview-section-title{font-size:1.1rem;margin-bottom:14px}.overview-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.overview-action{display:flex;align-items:center;gap:12px;padding:15px;text-decoration:none;color:var(--text)}.overview-action>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.overview-action strong{font-size:.8rem}.overview-action small{font-size:.7rem;color:var(--muted);line-height:1.45}.overview-action:hover{border-color:var(--navy);text-decoration:none;color:var(--navy)}@media(max-width:1200px){.overview-metrics,.secondary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-grid{grid-template-columns:1fr}.overview-actions{grid-template-columns:1fr}}@media(max-width:550px){.overview-banner{padding:18px}.overview-banner h2{font-size:1.2rem}.overview-banner-icon{display:none}.overview-stat{padding:13px;gap:9px}.overview-stat>strong{font-size:1.5rem}.overview-metrics{gap:9px}.secondary-metrics{gap:13px}.secondary-stat{align-items:flex-start}.secondary-stat .overview-icon{width:30px;height:30px}.overview-ai-breakdown>div{padding:9px}.overview-ai-breakdown span{font-size:.62rem}}
+/* Responsive admin layout */
+@media screen and (max-width:1023px){.overview-grid,.overview-actions{grid-template-columns:minmax(0,1fr)}.overview-metrics,.secondary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-metrics>*,.secondary-metrics>*{min-width:0}.overview-ai-breakdown{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>

@@ -5,8 +5,7 @@ import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import AppIcon from '@/components/AppIcon.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
-import Mascot from '@/components/Mascot.vue'
-import NatureScene from '@/components/NatureScene.vue'
+import DonutChart from '@/components/DonutChart.vue'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -119,26 +118,39 @@ onMounted(() => {
         </span>
       </div>
 
-      <h1>Know Your Food.<br>Understand Your Body.</h1>
+      <h1>{{ t('landing_hero_title') }}</h1>
 
       <p class="lead">{{ t('landing_hero_sub') }}</p>
 
       <div class="landing-cta">
         <button type="button" class="btn btn-primary btn-lg" @click="goPrimary">
           <AppIcon name="forward" :size="16" />
-          Start Your Journey
+          {{ t('landing_cta_primary') }}
         </button>
         <button type="button" class="btn btn-secondary btn-lg" @click="scrollTo('features')">
-          Explore Features
+          {{ t('landing_cta_secondary') }}
         </button>
       </div>
 
       <!-- Hero art -->
       <div class="landing-hero-art">
-        <NatureScene :height="320" :show-mascot="false" />
-        <div class="hero-art-mascot floaty">
-          <Mascot :size="160" mood="wink" />
+        <div class="product-demo">
+          <div class="demo-sidebar">
+            <div class="demo-brand"><span class="demo-logo">N</span> NutriScan AI</div>
+            <div v-for="(item,i) in [{icon:'home',label:t('nav_dashboard')},{icon:'scan',label:t('nav_scan')},{icon:'calendar',label:t('nav_history')},{icon:'droplet',label:t('nav_water')},{icon:'chart',label:t('nav_statistics')}]" :key="item.icon" class="demo-nav" :class="{selected:i===0}"><AppIcon :name="item.icon" :size="16" />{{ item.label }}</div>
+            <div class="demo-side-footer"><AppIcon name="user" :size="18" /> {{ t('nav_profile') }}</div>
+          </div>
+          <div class="demo-content">
+            <div class="spread"><div><span class="demo-kicker">{{ t('product_preview') }}</span><h2>{{ t('nutrition_overview') }}</h2></div><span class="badge">{{ t('today') }}</span></div>
+            <div class="demo-main-grid">
+              <div class="demo-card demo-calorie"><span class="demo-kicker">{{ t('calories') }}</span><DonutChart :segments="[{value:1480,color:'#10B981'},{value:520,color:'var(--pale)'}]" :size="152" :thickness="14" center-value="1,480" center-label="kcal" /><span class="note">1,480 / 2,000 kcal</span></div>
+              <div class="demo-card"><strong>{{ t('macro_overview') }}</strong><div v-for="macro in [{label:t('protein'),value:92,goal:100,color:'#059669'},{label:t('carbohydrates'),value:168,goal:250,color:'#D97706'},{label:t('fat'),value:48,goal:65,color:'#6366F1'}]" :key="macro.label" class="demo-macro"><div class="spread"><span>{{ macro.label }}</span><strong>{{ macro.value }}g</strong></div><div class="demo-track"><span :style="{width:`${macro.value/macro.goal*100}%`,background:macro.color}" /></div></div></div>
+            </div>
+            <div class="demo-bottom-grid"><div class="demo-card"><strong>{{ t('nutrition_trends') }}</strong><div class="demo-chart"><div v-for="(h,i) in [48,64,55,82,70,91,74]" :key="i" class="demo-chart-column"><span :style="{height:`${h}%`}" /><small>{{ i+1 }}</small></div></div></div><div class="demo-card demo-water"><AppIcon name="droplet" :size="25" /><span>{{ t('nav_water') }}</span><strong>1,750 <small>ml</small></strong><div class="demo-track"><span style="width:87.5%;background:#3B82F6" /></div></div></div>
+            <div class="demo-scan"><span class="demo-scan-icon"><AppIcon name="scan" :size="25" /></span><div><strong>{{ t('scan_your_food') }}</strong><div class="note">{{ t('ai_disclaimer_short') }}</div></div><AppIcon name="forward" :size="18" /></div>
+          </div>
         </div>
+        <div class="demo-example-label">{{ t('product_preview') }} · Demo data</div>
 
         <!-- Floating nutrition pills -->
         <div class="hero-float-pill pill-1">
@@ -343,6 +355,49 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* Product-first landing hero */
+.landing-hero { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); column-gap:52px; align-items:center; text-align:left; padding-block:100px 84px; }
+.hero-eyebrow { grid-column:1; justify-content:flex-start; margin-bottom:12px; align-self:end; }
+.landing-hero h1 { grid-column:1; margin:0 0 22px; font-size:clamp(2.6rem,4.6vw,4.65rem); line-height:1.05; }
+.landing-hero .lead { grid-column:1; margin:0 0 25px; }
+.landing-cta { grid-column:1; justify-content:flex-start; align-self:start; }
+.landing-hero-art { grid-column:2; grid-row:1 / span 5; width:100%; max-width:none; margin:0; }
+.landing-hero > .note { grid-column:1; text-align:left !important; margin:16px 0 0 !important; align-self:start; }
+.hero-float-pill { display:none !important; }
+.product-demo { display:grid; grid-template-columns:126px minmax(0,1fr); border:1px solid var(--border); border-radius:22px; background:var(--bg); overflow:hidden; box-shadow:0 24px 64px rgba(8,127,91,.13); }
+.demo-sidebar { background:var(--surface); padding:15px 10px; border-right:1px solid var(--border); display:flex; flex-direction:column; gap:8px; }
+.demo-brand { display:flex; align-items:center; gap:6px; font-size:.66rem; font-weight:800; margin-bottom:16px; color:var(--text); white-space:nowrap; }
+.demo-logo { display:grid; place-items:center; width:26px; height:26px; background:var(--charcoal); color:white; border-radius:8px; font-size:.9rem; }
+.demo-nav { display:flex; gap:7px; align-items:center; color:var(--muted); font-size:.65rem; font-weight:600; padding:9px 6px; border-radius:7px; }
+.demo-nav.selected { background:var(--pale); color:var(--navy); }
+.demo-side-footer { margin-top:auto; display:flex; align-items:center; gap:6px; font-size:.65rem; color:var(--muted); }
+.demo-content { padding:20px 16px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+.demo-content h2 { font-size:1.15rem; margin-top:5px; }
+.demo-kicker { font-size:.7rem; color:var(--muted); }
+.demo-main-grid,.demo-bottom-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.demo-card { background:var(--surface); border:1px solid var(--border); border-radius:13px; padding:13px; min-width:0; font-size:.75rem; }
+.demo-calorie { display:flex; flex-direction:column; align-items:center; gap:7px; }
+.demo-calorie svg { max-width:100%; height:auto; }
+.demo-macro { margin-top:13px; font-size:.68rem; }
+.demo-macro .spread { gap:4px; }
+.demo-track { height:6px; margin-top:6px; border-radius:20px; background:var(--surface-2); overflow:hidden; }
+.demo-track span { display:block; height:100%; border-radius:20px; }
+.demo-chart { display:flex; gap:6px; align-items:flex-end; height:90px; margin-top:10px; }
+.demo-chart-column { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:3px; min-width:0; }
+.demo-chart-column span { width:100%; background:#10B981; border-radius:4px; }
+.demo-chart-column small { color:var(--muted); font-size:.55rem; }
+.demo-water { display:flex; flex-direction:column; justify-content:center; gap:5px; }
+.demo-water > svg { color:#3B82F6; }
+.demo-water > strong { font-size:1.5rem; letter-spacing:-.04em; }
+.demo-water small { font-size:.7rem; color:var(--muted); }
+.demo-scan { display:flex; align-items:center; gap:10px; background:var(--pale); padding:12px; border-radius:12px; color:var(--navy); }
+.demo-scan > div { flex:1; }
+.demo-scan .note { font-size:.64rem; }
+.demo-scan-icon { background:var(--charcoal); color:white; display:grid; place-items:center; width:38px; height:38px; border-radius:10px; flex-shrink:0; }
+.demo-example-label { text-align:right; font-size:.68rem; color:var(--muted); margin-top:10px; }
+@media(max-width:1080px) { .landing-hero { column-gap:24px; } .product-demo { grid-template-columns:100px minmax(0,1fr); } .demo-sidebar { padding-inline:6px; } }
+@media(max-width:850px) { .landing-hero { display:flex; flex-direction:column; align-items:center; text-align:center; gap:16px; padding-block:55px; } .hero-eyebrow,.landing-cta { justify-content:center; align-self:center; } .landing-hero h1,.landing-hero .lead { margin:0; } .landing-hero-art { margin:22px 0 0; max-width:600px; } .landing-hero > .note { align-self:center; text-align:center !important; } }
+@media(max-width:480px) { .product-demo { grid-template-columns:1fr; } .demo-sidebar { display:none; } .demo-content { padding:12px; gap:10px; } .demo-card { padding:10px; } .demo-content h2 { font-size:1rem; } }
 /* ---- Hero entrance animation ---- */
 .landing-hero {
   opacity: 0;
@@ -485,4 +540,6 @@ onMounted(() => {
     top: 14px;
   }
 }
+/* Responsive authentication and landing */
+@media screen and (max-width:767px){.landing-hero,.product-demo,.preview-stage{grid-template-columns:minmax(0,1fr)}.landing-hero>*,.product-demo>*,.landing-hero-art{min-width:0;max-width:100%}.demo-main-grid,.demo-bottom-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.landing-cta{flex-wrap:wrap}.preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

@@ -1,114 +1,48 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from '@/i18n'
 import { adminUserStats, listActivityActions, listActivityLogs } from '@/services/data'
 import { showError } from '@/lib/toast'
 import { formatDateTime } from '@/lib/datetime'
 import AppIcon from '@/components/AppIcon.vue'
+import AppModal from '@/components/AppModal.vue'
 
-const { t, lang } = useI18n()
-
-const loading = ref(true)
-const logs = ref([])
-const users = ref([])
-const actions = ref([])
-
-const userFilter = ref('')
-const actionFilter = ref('')
-const limit = 200
-
-async function load() {
-  loading.value = true
-  try {
-    logs.value = await listActivityLogs(limit, userFilter.value || null, actionFilter.value || '')
-  } catch (err) {
-    showError(err.message)
-  } finally {
-    loading.value = false
-  }
-}
-
-function reset() {
-  userFilter.value = ''
-  actionFilter.value = ''
-  load()
-}
-
-onMounted(async () => {
-  try {
-    const [u, a] = await Promise.all([adminUserStats('', ''), listActivityActions()])
-    users.value = u
-    actions.value = a
-  } catch {
-    /* filters are optional */
-  }
-  await load()
-})
+const {t,lang}=useI18n()
+const tr=(id,en)=>lang.value==='en'?en:id
+const loading=ref(true),error=ref(false),logs=ref([]),users=ref([]),actions=ref([]),filtersAvailable=ref(true)
+const userFilter=ref(''),actionFilter=ref(''),search=ref(''),page=ref(1),pageSize=ref(20),detailOpen=ref(false),selected=ref(null),lastUpdated=ref(null)
+const limit=200
+let requestId=0
+const filteredLogs=computed(()=>{const q=search.value.trim().toLowerCase();return q?logs.value.filter(row=>[row.action,row.description,row.profiles?.name,row.profiles?.email].some(value=>String(value||'').toLowerCase().includes(q))):logs.value})
+const totalPages=computed(()=>Math.max(1,Math.ceil(filteredLogs.value.length/pageSize.value)))
+const visibleLogs=computed(()=>filteredLogs.value.slice((page.value-1)*pageSize.value,page.value*pageSize.value))
+const uniqueUsers=computed(()=>new Set(filteredLogs.value.map(row=>row.user_id).filter(Boolean)).size)
+const uniqueActions=computed(()=>new Set(filteredLogs.value.map(row=>row.action).filter(Boolean)).size)
+const format=n=>Number(n||0).toLocaleString(lang.value==='en'?'en-US':'id-ID')
+const actionIcon=action=>({register:'user',login:'lock',logout:'logout',scan:'scan',admin_password_reset:'lock',water:'droplet',food_log:'utensils'})[action]||'activity'
+async function load(){const id=++requestId;loading.value=true;error.value=false;try{const data=await listActivityLogs(limit,userFilter.value||null,actionFilter.value||'');if(id!==requestId)return;logs.value=data||[];page.value=1;lastUpdated.value=new Date()}catch(err){if(id===requestId){logs.value=[];error.value=true;showError(err.message)}}finally{if(id===requestId)loading.value=false}}
+async function loadFilters(){const results=await Promise.allSettled([adminUserStats('',''),listActivityActions()]);users.value=results[0].status==='fulfilled'?results[0].value||[]:[];actions.value=results[1].status==='fulfilled'?results[1].value||[]:[];filtersAvailable.value=results.every(result=>result.status==='fulfilled')}
+function reset(){userFilter.value='';actionFilter.value='';search.value='';void load()}
+function openDetail(row){selected.value=row;detailOpen.value=true}
+watch([search,pageSize],()=>{page.value=1})
+onMounted(()=>{void loadFilters();void load()})
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <div>
-        <h1>{{ t('logs_title') }}</h1>
-        <p class="page-sub">{{ t('logs_subtitle') }}</p>
-      </div>
-      <span class="badge">{{ logs.length }} {{ t('events') }}</span>
-    </div>
-
-    <section class="card">
-      <div class="card-body inline">
-        <select v-model="userFilter" class="select" style="width: auto; min-width: 200px">
-          <option value="">{{ t('all_users') }}</option>
-          <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name || u.email }}</option>
-        </select>
-        <select v-model="actionFilter" class="select" style="width: auto; min-width: 160px">
-          <option value="">{{ t('all_actions') }}</option>
-          <option v-for="a in actions" :key="a" :value="a">{{ a }}</option>
-        </select>
-        <button type="button" class="btn btn-primary btn-sm" @click="load">{{ t('apply_filter') }}</button>
-        <button type="button" class="btn btn-soft btn-sm" @click="reset">{{ t('reset') }}</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-header"><span class="card-title">{{ t('activity_trail') }}</span></div>
-      <div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>{{ t('time_col') }}</th>
-              <th>{{ t('user_col') }}</th>
-              <th>{{ t('admin_role') }}</th>
-              <th>{{ t('description_col') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="4" class="empty">{{ t('loading') }}</td></tr>
-            <tr v-else-if="logs.length === 0"><td colspan="4" class="empty">{{ t('no_logs_filter') }}</td></tr>
-            <template v-else>
-              <tr v-for="log in logs" :key="log.id">
-                <td class="text-xs muted">{{ formatDateTime(log.created_at, lang) }}</td>
-                <td>
-                  <div class="strong">{{ log.profiles?.name || 'System' }}</div>
-                  <div class="text-xs muted">{{ log.profiles?.email || '—' }}</div>
-                </td>
-                <td><span class="badge" :class="log.profiles?.role === 'admin' ? 'badge-accent' : ''">{{ log.profiles?.role || '—' }}</span></td>
-                <td>
-                  <span class="badge" style="margin-right: 6px">{{ log.action }}</span>
-                  {{ log.description }}
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
+<div class="page admin-logs-page">
+ <header class="page-header"><div><span class="eyebrow">ADMIN CONSOLE / ACTIVITY</span><h1>{{tr('Log aktivitas','Activity logs')}}</h1><p class="page-sub">{{tr('Tinjau aktivitas aplikasi dan riwayat operasional pengguna.','Review application activity and user operational history.')}}</p></div><button class="btn btn-secondary" :disabled="loading" @click="load"><AppIcon name="refresh" :size="17" />{{tr('Perbarui data','Refresh data')}}</button></header>
+ <div class="log-metrics"><article v-for="item in [{icon:'activity',label:tr('Aktivitas dalam hasil','Events in results'),value:filteredLogs.length},{icon:'users',label:tr('Akun terkait','Related accounts'),value:uniqueUsers},{icon:'calendar',label:tr('Jenis aktivitas','Activity types'),value:uniqueActions}]" :key="item.label" class="card log-metric"><span class="log-icon"><AppIcon :name="item.icon" :size="22" /></span><div><span>{{item.label}}</span><strong>{{loading||error?'—':format(item.value)}}</strong></div></article></div>
+ <section class="card card-body stack"><h2 class="card-title">{{tr('Filter aktivitas','Activity filters')}}</h2><form class="log-filter" @submit.prevent="load"><label class="field"><span class="field-label">{{tr('Pengguna','User')}}</span><select v-model="userFilter" class="select"><option value="">{{tr('Semua pengguna','All users')}}</option><option v-for="user in users" :key="user.id" :value="user.id">{{user.name||user.email}} ({{user.email}})</option></select></label><label class="field"><span class="field-label">{{tr('Jenis aktivitas','Activity type')}}</span><select v-model="actionFilter" class="select"><option value="">{{tr('Semua aktivitas','All activities')}}</option><option v-for="action in actions" :key="action" :value="action">{{action}}</option></select></label><div class="log-filter-actions"><button type="submit" class="btn btn-primary" :disabled="loading">{{tr('Terapkan','Apply')}}</button><button type="button" class="btn btn-secondary" :disabled="loading" @click="reset">{{t('reset')}}</button></div></form><p v-if="!filtersAvailable" class="note">{{tr('Sebagian pilihan filter tidak dapat dimuat.','Some filter options could not be loaded.')}}</p><label class="field"><span class="field-label">{{tr('Cari dalam hasil yang dimuat','Search within loaded results')}}</span><div class="log-search"><AppIcon name="search" :size="18" /><input v-model="search" type="search" maxlength="150" :placeholder="tr('Cari nama, email, atau deskripsi aktivitas...','Search names, emails or activity descriptions...')" /></div></label></section>
+ <section class="card"><div class="card-header log-table-header"><div><h2 class="card-title">{{tr('Riwayat aktivitas','Activity history')}}</h2><p class="note">{{tr('Maksimal 200 aktivitas terbaru sesuai filter database.','Up to 200 recent events matching the database filters.')}}<template v-if="lastUpdated"> · {{formatDateTime(lastUpdated,lang)}}</template></p></div><label class="log-page-size"><span class="note">{{tr('Baris per halaman','Rows per page')}}</span><select v-model.number="pageSize" class="select"><option v-for="n in [10,20,50]" :key="n" :value="n">{{n}}</option></select></label></div>
+ <div v-if="error" class="card-body stack" role="alert"><strong>{{tr('Log aktivitas gagal dimuat.','Activity logs could not be loaded.')}}</strong><button class="btn btn-secondary" @click="load">{{tr('Coba lagi','Retry')}}</button></div><div v-else class="table-scroll"><table class="table log-table"><thead><tr><th>{{tr('Waktu','Time')}}</th><th>{{tr('Pengguna','User')}}</th><th>{{tr('Role saat ini','Current role')}}</th><th>{{tr('Aktivitas','Activity')}}</th><th>{{tr('Deskripsi','Description')}}</th><th>{{tr('Detail','Details')}}</th></tr></thead><tbody><tr v-if="loading"><td colspan="6" class="empty">{{t('loading')}}</td></tr><tr v-else-if="!visibleLogs.length"><td colspan="6" class="empty">{{tr('Tidak ada aktivitas yang cocok.','No matching activity found.')}}</td></tr><template v-else><tr v-for="row in visibleLogs" :key="row.id"><td class="log-date">{{formatDateTime(row.created_at,lang)}}</td><td><div class="log-user"><span class="log-avatar">{{(row.profiles?.name||row.profiles?.email||'S').charAt(0).toUpperCase()}}</span><div><strong>{{row.profiles?.name||tr('Akun tidak tersedia','Account unavailable')}}</strong><small>{{row.profiles?.email||'—'}}</small></div></div></td><td><span class="log-role">{{row.profiles?.role||'—'}}</span></td><td><span class="event-label"><AppIcon :name="actionIcon(row.action)" :size="15" />{{row.action}}</span></td><td><span class="log-description">{{row.description}}</span></td><td><button class="btn btn-secondary btn-sm" @click="openDetail(row)">{{tr('Lihat','View')}}</button></td></tr></template></tbody></table></div>
+ <div v-if="!loading&&!error" class="log-pagination"><span class="note">{{filteredLogs.length?(page-1)*pageSize+1:0}}–{{Math.min(page*pageSize,filteredLogs.length)}} / {{format(filteredLogs.length)}}</span><div class="inline"><button class="btn btn-secondary btn-sm" :disabled="page<=1" @click="page--"><AppIcon name="chevron-left" :size="15" />{{tr('Sebelumnya','Previous')}}</button><span class="note">{{page}} / {{totalPages}}</span><button class="btn btn-secondary btn-sm" :disabled="page>=totalPages" @click="page++">{{tr('Berikutnya','Next')}}<AppIcon name="chevron-right" :size="15" /></button></div></div></section>
+ <section class="card card-body log-notice"><span class="log-icon"><AppIcon name="shield" :size="21" /></span><div><strong>{{tr('Informasi integritas log','Log integrity information')}}</strong><p class="note">{{tr('Log ini merupakan riwayat aktivitas aplikasi dan sebagian entri dapat berasal dari klien pengguna. Role yang ditampilkan adalah role profil saat ini, bukan role historis ketika aktivitas terjadi. Log ini belum merupakan audit trail keamanan yang tidak dapat dimanipulasi.','These are application activity records and some entries may originate from user clients. Displayed roles reflect current profiles, not historical roles at the time of activity. This is not an immutable security audit trail.')}}</p></div></section>
+ <AppModal v-model="detailOpen" :title="tr('Detail aktivitas','Activity details')"><div v-if="selected" class="stack"><div v-for="item in [{label:'ID',value:selected.id},{label:tr('Waktu','Time'),value:formatDateTime(selected.created_at,lang)},{label:tr('Nama','Name'),value:selected.profiles?.name},{label:'Email',value:selected.profiles?.email},{label:tr('ID pengguna','User ID'),value:selected.user_id},{label:tr('Jenis aktivitas','Activity type'),value:selected.action}]" :key="item.label" class="log-detail-row"><span>{{item.label}}</span><strong>{{item.value??'—'}}</strong></div><div class="log-detail-description"><span class="note">{{tr('Deskripsi','Description')}}</span><p>{{selected.description}}</p></div></div><template #footer><button class="btn btn-secondary" @click="detailOpen=false">{{tr('Tutup','Close')}}</button></template></AppModal>
+</div>
 </template>
 
 <style scoped>
-.page-header .badge {
-  align-self: flex-start;
-}
+.admin-logs-page{gap:22px}.log-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.log-metric{padding:18px;display:flex;align-items:center;gap:13px}.log-icon,.log-avatar{width:45px;height:45px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:var(--pale);color:var(--navy)}.log-metric>div{display:flex;flex-direction:column;gap:7px;min-width:0}.log-metric>div>span{font-size:.75rem;color:var(--muted)}.log-metric strong{font-size:1.8rem;letter-spacing:-.04em;line-height:1.2}.log-filter{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:12px;align-items:end}.log-filter .field{margin:0;min-width:0}.log-filter select{width:100%;min-width:0}.log-filter-actions{display:flex;gap:8px}.log-search{display:flex;align-items:center;gap:10px;border:1px solid var(--border);padding:10px 13px;border-radius:10px;color:var(--muted);background:var(--surface)}.log-search:focus-within{border-color:var(--navy)}.log-search input{border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:.83rem;min-width:0;width:100%}.log-table-header{gap:12px;flex-wrap:wrap}.log-table-header p{margin:5px 0 0}.log-page-size{display:flex;gap:9px;align-items:center}.log-page-size select{width:auto}.log-table{min-width:850px;font-size:.78rem}.log-date{white-space:nowrap;color:var(--muted);font-size:.72rem}.log-user{display:flex;align-items:center;gap:9px;min-width:150px}.log-avatar{width:34px;height:34px;font-weight:700}.log-user>div{display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;max-width:190px}.log-user small{font-size:.68rem;color:var(--muted)}.log-role,.event-label{background:var(--surface-2);border-radius:7px;font-size:.68rem;padding:6px 8px;display:inline-flex;align-items:center;gap:6px;color:var(--text)}.event-label{overflow-wrap:anywhere}.log-description{display:block;min-width:130px;max-width:320px;overflow-wrap:anywhere;line-height:1.6}.log-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px;border-top:1px solid var(--border)}.log-notice{display:flex;align-items:flex-start;gap:13px}.log-notice strong{font-size:.83rem}.log-notice p{margin:6px 0 0;line-height:1.65}.log-detail-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.8rem}.log-detail-row>span{color:var(--muted)}.log-detail-row>strong{max-width:65%;text-align:right;overflow-wrap:anywhere}.log-detail-description{background:var(--surface-2);padding:14px;border-radius:12px;overflow-wrap:anywhere}.log-detail-description p{font-size:.82rem;line-height:1.65;margin:8px 0 0}@media(max-width:1100px){.log-filter{grid-template-columns:1fr 1fr}.log-filter-actions{grid-column:1/-1}.log-filter-actions>*{flex:1;justify-content:center}}@media(max-width:600px){.log-metrics{grid-template-columns:1fr;gap:9px}.log-metric{padding:12px}.log-metric>div{flex:1;flex-direction:row;align-items:center;justify-content:space-between}.log-metric strong{font-size:1.35rem}.log-filter{grid-template-columns:1fr}.log-pagination{justify-content:center}.log-pagination>.inline{width:100%;justify-content:space-between}}
+/* Responsive admin layout */
+@media screen and (max-width:1023px){.log-filter,.log-metrics{grid-template-columns:minmax(0,1fr)}.log-filter>*{min-width:0}.log-table-header,.log-pagination{flex-wrap:wrap}.card:has(.log-table){min-width:0;max-width:100%;overflow-x:auto}}
 </style>

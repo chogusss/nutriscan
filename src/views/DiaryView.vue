@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -28,7 +29,9 @@ const modalOpen = ref(false)
 const saving = ref(false)
 const editing = ref(null)
 
-const search = ref('')
+const route = useRoute()
+const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+watch(() => route.query.q, value => { search.value = typeof value === 'string' ? value : '' })
 const mealFilter = ref('all')
 
 const mealOptions = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -102,6 +105,7 @@ async function load() {
 function openAdd() {
   editing.value = null
   form.value = emptyForm()
+  form.value.logged_at = `${date.value}T${toLocalInputValue(new Date()).split('T')[1]}`
   modalOpen.value = true
 }
 
@@ -126,7 +130,16 @@ function openEdit(row) {
 }
 
 async function save() {
-  if (!auth.user || !form.value.food_name.trim()) return
+  if (!auth.user || saving.value) return
+  if (!form.value.food_name.trim()) {
+    showError(lang.value === 'en' ? 'Enter a food name.' : 'Masukkan nama makanan.')
+    return
+  }
+  const nutrientKeys = ['calories', 'protein', 'carbohydrates', 'fat', 'fiber', 'sugar', 'sodium']
+  if (!Number.isFinite(Number(form.value.portion)) || Number(form.value.portion) <= 0 || nutrientKeys.some(key => form.value[key] === '' || !Number.isFinite(Number(form.value[key])) || Number(form.value[key]) < 0)) {
+    showError(lang.value === 'en' ? 'Enter a valid portion and non-negative nutrient values.' : 'Masukkan porsi yang valid dan nilai nutrisi yang tidak negatif.')
+    return
+  }
   saving.value = true
   try {
     const payload = {
@@ -148,6 +161,27 @@ async function save() {
   } finally {
     saving.value = false
   }
+}
+
+async function duplicate(row) {
+  editing.value = null
+  form.value = {
+    ...emptyForm(),
+    food_name: row.food_name,
+    meal_type: row.meal_type,
+    portion: num(row.portion),
+    portion_unit: row.portion_unit,
+    calories: num(row.calories),
+    protein: num(row.protein),
+    carbohydrates: num(row.carbohydrates),
+    fat: num(row.fat),
+    fiber: num(row.fiber),
+    sugar: num(row.sugar),
+    sodium: num(row.sodium),
+    description: row.description || '',
+    logged_at: `${date.value}T${toLocalInputValue(new Date()).split('T')[1]}`,
+  }
+  modalOpen.value = true
 }
 
 async function remove(row) {
@@ -288,7 +322,10 @@ onMounted(load)
               <small class="muted"> kcal</small>
             </div>
             <div class="row-actions">
-              <button type="button" class="btn btn-soft btn-sm" @click="openEdit(row)">
+              <button type="button" class="btn btn-secondary btn-sm" @click="duplicate(row)" :aria-label="lang === 'en' ? 'Duplicate meal' : 'Salin makanan'" :title="lang === 'en' ? 'Duplicate meal' : 'Salin makanan'">
+                <AppIcon name="plus" :size="13" />
+              </button>
+              <button type="button" class="btn btn-soft btn-sm" @click="openEdit(row)" :aria-label="t('edit')">
                 <AppIcon name="edit" :size="13" />
               </button>
               <button type="button" class="btn btn-danger btn-sm" @click="remove(row)">
@@ -498,4 +535,6 @@ onMounted(load)
 @media (max-width: 560px) {
   .macro-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Responsive feature layout */
+@media screen and (max-width:767px){.diary-totals-row,.macro-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}.diary-totals-row>*,.macro-inputs>*{min-width:0}.chip-row{flex-wrap:wrap;gap:6px}}
 </style>

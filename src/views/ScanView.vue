@@ -3,11 +3,11 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
-import { createFoodScan, recordActivity, uploadImage } from '@/services/data'
+import { createFoodScan, recordActivity, uploadImage, deleteImage } from '@/services/data'
 import { apiRequest } from '@/lib/api'
 import { showError } from '@/lib/toast'
 import AppIcon from '@/components/AppIcon.vue'
-import Mascot from '@/components/Mascot.vue'
+import { RouterLink } from 'vue-router'
 
 const { t, lang } = useI18n()
 const auth = useAuthStore()
@@ -29,11 +29,14 @@ const videoEl = ref(null)
 const cameraActive = ref(false)
 const cameraError = ref('')
 let stream = null
+let cameraGeneration = 0
+let disposed = false
+const cameraStarting = ref(false)
 
 const canAnalyze = computed(() => (tab.value === 'photo' ? !!file.value : textInput.value.trim().length >= 3))
 
 function setTab(next) {
-  if (tab.value === next) return
+  if (tab.value === next || analyzing.value) return
   if (next === 'text') stopCamera()
   tab.value = next
 }
@@ -45,8 +48,12 @@ function pickFile(event) {
 }
 
 function setFile(selected) {
-  if (!selected.type.startsWith('image/')) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(selected.type)) {
     showError(t('scan_no_image'))
+    return
+  }
+  if (selected.size > 20 * 1024 * 1024) {
+    showError(lang.value === 'en' ? 'Maximum image size is 20 MB.' : 'Ukuran foto maksimal 20 MB.')
     return
   }
   stopCamera()
@@ -68,16 +75,24 @@ function onDrop(event) {
 }
 
 async function startCamera() {
+  if (cameraStarting.value || cameraActive.value || analyzing.value || disposed) return
+  const generation = ++cameraGeneration
   cameraError.value = ''
   if (!navigator.mediaDevices?.getUserMedia) {
     cameraError.value = t('camera_unsupported')
     return
   }
+  cameraStarting.value = true
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment' },
+    const camera = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
       audio: false,
     })
+    if (disposed || generation !== cameraGeneration || tab.value !== 'photo') {
+      camera.getTracks().forEach(track => track.stop())
+      return
+    }
+    stream = camera
     cameraActive.value = true
     await nextTick()
     if (videoEl.value) {
@@ -85,12 +100,18 @@ async function startCamera() {
       await videoEl.value.play().catch(() => {})
     }
   } catch {
-    cameraError.value = t('camera_error')
-    stopCamera()
+    if (!disposed && generation === cameraGeneration) {
+      cameraError.value = t('camera_error')
+      stopCamera()
+    }
+  } finally {
+    if (generation === cameraGeneration) cameraStarting.value = false
   }
 }
 
 function stopCamera() {
+  cameraGeneration++
+  cameraStarting.value = false
   cameraActive.value = false
   if (stream) {
     for (const track of stream.getTracks()) track.stop()
@@ -100,7 +121,8 @@ function stopCamera() {
 
 function capturePhoto() {
   const video = videoEl.value
-  if (!video) return
+  if (!video || video.readyState < 2 || !video.videoWidth || disposed) return
+  const generation = cameraGeneration
   const canvas = document.createElement('canvas')
   canvas.width = video.videoWidth || 720
   canvas.height = video.videoHeight || 540
@@ -108,7 +130,7 @@ function capturePhoto() {
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
   canvas.toBlob(
     (blob) => {
-      if (!blob) return
+      if (!blob || disposed || generation !== cameraGeneration) return
       const captured = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' })
       stopCamera()
       setFile(captured)
@@ -116,6 +138,32 @@ function capturePhoto() {
     'image/jpeg',
     0.9
   )
+}
+
+async function prepareImage(source) {
+  const url = URL.createObjectURL(source)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('Invalid image dimensions.')
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight))
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Image processing is unavailable.')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.86, 0.72, 0.55, 0.4]) {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+      if (blob && blob.size <= 2700000) return new File([blob], `meal-${Date.now()}.jpg`, { type: 'image/jpeg' })
+    }
+    throw new Error(lang.value === 'en' ? 'Unable to compress the image. Please choose another photo.' : 'Foto tidak dapat dikompresi. Silakan pilih foto lain.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 function readBase64(blob) {
@@ -134,16 +182,18 @@ async function analyze() {
   if (!auth.user || !canAnalyze.value || analyzing.value) return
   stopCamera()
   analyzing.value = true
+  let imagePath = null
+  let scanSaved = false
   try {
     const body = { mode: tab.value, language: lang.value }
-    let imagePath = null
 
     if (tab.value === 'photo') {
-      body.imageBase64 = await readBase64(file.value)
-      body.mimeType = file.value.type || 'image/jpeg'
-      body.note = note.value
+      const prepared = await prepareImage(file.value)
+      body.imageBase64 = await readBase64(prepared)
+      body.mimeType = prepared.type
+      body.note = note.value.trim().slice(0, 1000)
       try {
-        imagePath = await uploadImage(file.value, 'foods')
+        imagePath = await uploadImage(prepared, 'foods')
       } catch {
         imagePath = null
       }
@@ -165,9 +215,11 @@ async function analyze() {
       status: 'completed',
     })
 
+    scanSaved = true
     void recordActivity(auth.user.id, 'scan', 'Scan AI makanan')
     router.push({ name: 'scan-result', params: { id: scan.id } })
   } catch (err) {
+    if (imagePath && !scanSaved) await deleteImage(imagePath).catch(() => {})
     showError(err.message)
   } finally {
     analyzing.value = false
@@ -175,6 +227,7 @@ async function analyze() {
 }
 
 onBeforeUnmount(() => {
+  disposed = true
   stopCamera()
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
 })
@@ -202,12 +255,14 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
+    <RouterLink :to="{name:'food-library'}" class="card barcode-shortcut"><span class="scan-tip-icon"><AppIcon name="scan" :size="25" /></span><div><strong>{{lang==='en'?'Scan a product barcode':'Pindai barcode produk'}}</strong><p>{{lang==='en'?'Look up packaged food nutrition using the product barcode.':'Cari informasi nutrisi makanan kemasan menggunakan barcode produk.'}}</p></div><AppIcon name="chevron-right" :size="20" /></RouterLink>
+
     <div class="scan-grid">
       <section class="card">
         <div class="card-body">
           <!-- Analyzing ---------------------------------------------------- -->
           <div v-if="analyzing" class="analyzing scan-analyzing-pulse">
-            <Mascot mood="cheer" :size="120" />
+            <div class="scan-processing-icon"><AppIcon name="cpu" :size="42" /></div>
             <h3 style="margin: 10px 0 4px; color: var(--navy)">{{ t('analyzing_meal') }}</h3>
             <p class="page-sub" style="margin: 0">{{ t('analyzing_hint') }}</p>
             <div class="stack-sm" style="width: 100%; max-width: 240px; margin-top: 14px">
@@ -264,15 +319,15 @@ onBeforeUnmount(() => {
                 @dragleave.prevent="dragOver = false"
                 @drop.prevent="onDrop"
               >
-                <Mascot mood="happy" :size="100" />
+                <div class="scan-upload-icon"><AppIcon name="camera" :size="38" /></div>
                 <p style="margin: 8px 0 0; font-weight: 700; color: var(--text); font-size: 0.95rem">
                   {{ t('scan_dropzone') }}
                 </p>
                 <p class="text-sm muted" style="margin: 4px 0 12px">
-                  Drag & drop or click to browse
+                  {{ lang === 'en' ? 'Choose a photo or drag it here' : 'Pilih foto atau seret ke area ini' }}
                 </p>
                 <div class="scan-actions" style="justify-content: center">
-                  <button type="button" class="btn btn-primary btn-sm" @click.stop="startCamera">
+                  <button type="button" class="btn btn-primary btn-sm" :disabled="cameraStarting" @click.stop="startCamera">
                     <AppIcon name="camera" :size="14" /> {{ t('start_camera') }}
                   </button>
                   <button type="button" class="btn btn-secondary btn-sm" @click.stop="fileInput?.click()">
@@ -291,6 +346,7 @@ onBeforeUnmount(() => {
               <textarea
                 id="note"
                 v-model="note"
+                maxlength="1000"
                 class="textarea"
                 :placeholder="t('scan_note_placeholder')"
                 style="min-height: 76px"
@@ -305,6 +361,7 @@ onBeforeUnmount(() => {
               <textarea
                 id="desc"
                 v-model="textInput"
+                maxlength="2000"
                 class="textarea"
                 style="min-height: 180px"
                 :placeholder="t('scan_text_placeholder')"
@@ -312,8 +369,8 @@ onBeforeUnmount(() => {
             </div>
           </template>
 
-          <input ref="fileInput" type="file" accept="image/*" hidden @change="pickFile" />
-          <input ref="cameraInput" type="file" accept="image/*" capture="environment" hidden @change="pickFile" />
+          <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="pickFile" />
+          <input ref="cameraInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden @change="pickFile" />
         </div>
       </section>
 
@@ -321,7 +378,7 @@ onBeforeUnmount(() => {
         <div class="card-body stack">
           <!-- Mascot tip -->
           <div class="ai-tip">
-            <Mascot mood="wink" :size="68" />
+            <span class="scan-tip-icon"><AppIcon name="sparkle" :size="26" /></span>
             <div>
               <strong style="display: block; margin-bottom: 4px; font-size: 0.9rem; color: var(--text)">
                 {{ t('ai_vision') }}
@@ -363,6 +420,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.scan-upload-icon,.scan-processing-icon{width:88px;height:88px;display:grid;place-items:center;border-radius:24px;background:var(--pale);color:var(--navy);margin:12px auto 18px;border:1px solid var(--border)}.scan-processing-icon{animation:processing-pulse 1.8s ease-in-out infinite}.scan-tip-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:var(--pale);color:var(--navy);flex-shrink:0}.barcode-shortcut{display:flex;align-items:center;gap:14px;padding:16px 20px;color:var(--text);text-decoration:none}.barcode-shortcut>div{flex:1;min-width:0}.barcode-shortcut strong{font-size:.9rem}.barcode-shortcut p{font-size:.76rem;line-height:1.5;color:var(--muted);margin:5px 0 0}.barcode-shortcut:hover{border-color:var(--navy);text-decoration:none;color:var(--navy)}@keyframes processing-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(.94)}}@media(prefers-reduced-motion:reduce){.scan-processing-icon{animation:none}}
 .scan-stage-label {
   display: flex;
   justify-content: center;
@@ -420,4 +478,6 @@ onBeforeUnmount(() => {
   place-items: center;
   flex-shrink: 0;
 }
+/* Responsive feature layout */
+@media screen and (max-width:767px){.scan-grid{grid-template-columns:minmax(0,1fr)}.scan-grid>*{min-width:0;max-width:100%}.scan-actions{flex-wrap:wrap;gap:8px}.scan-actions>*{min-width:0;max-width:100%}}
 </style>
